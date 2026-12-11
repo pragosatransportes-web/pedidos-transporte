@@ -748,7 +748,7 @@ function eqs(catId,all){return S.d.equipamentos.filter(e=>(all||e.ativo!==false)
 function zonas(all){return S.d.zonas.filter(z=>all||z.ativo!==false).sort(sortOrd);}
 
 /* ========== identidade e permissões ========== */
-const normEmail=e=>String(e||"").trim().toLowerCase();
+const normEmail=e=>String(e||"").replace(/\s+/g,"").toLowerCase();
 function conviteMeu(){const n=normNome(S.prof[S.me.id]?.name||S.me.name);const em=normEmail(S.me.email||"");return S.d.convites.find(c=>c.usadoPor===S.me.id&&c.ativo!==false)||(em?S.d.convites.find(c=>c.ativo!==false&&!c.usadoPor&&normEmail(c.email)===em):null)||(n?S.d.convites.find(c=>c.ativo!==false&&!c.usadoPor&&c.perfil!=="admin"&&normNome(c.nome)===n):null)||null;}
 function realRole(){if(S.me.isOwner)return"admin";const u=M.user?.[S.me.id];if(u)return u.ativo!==false?u.perfil:null;const c=conviteMeu();if(c)return c.perfil==="admin"?"consulta":c.perfil;return null;}
 function role(){const r=realRole();if(r==="admin"&&S.sim)return S.sim;if(r)return r;return S.me.canWrite===false?"consulta":null;}
