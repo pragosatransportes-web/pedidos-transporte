@@ -2280,7 +2280,7 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
   const wrap=(title,body,foot,narrow)=>`<div class="scrim" data-act="closeBg"><div class="drawer ${narrow?"narrow":""}" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<[^>]+>/g,""))}"><div class="dhd"><div>${title}</div><button class="btn ghost" data-act="close" aria-label="Fechar">✕</button></div><div class="mbody">${body}</div>${foot?`<div class="dft">${foot}</div>`:""}</div></div>`;
   if(m.t==="combinar")return combModalHtml(m,wrap);
   if(m.t==="obrasDup")return obrasDupHtml(m,wrap);
-  if(m.t==="ipdColar"||m.t==="ipdDesc")return ipdModal(m,wrap);
+  if(m.t==="ipdColar"||m.t==="ipdDesc"||m.t==="ipdLimpar")return ipdModal(m,wrap);
   if(m.t==="impProg"&&S.impProg)return impProgHtml(wrap);
   if(m.t==="enc")return encFormHtml(m,wrap);
   if(m.t==="encDup")return encDupHtml(wrap);
@@ -3214,7 +3214,7 @@ function vImportar(){if(!can.log())return denied();const all=S.d.importacoes||[]
       <td style="max-width:260px"><small>${esc(x.ref||"—")}</small>${x.requisitante?`<br><small class="muted">${esc(x.requisitante)}</small>`:""}${ms.filter(m=>m.obs).map(m=>`<br><small class="muted">${esc(m.obs)}</small>`).join("")}</td>
       <td>${acoes}</td></tr>`;};
   return `<div class="phead"><div><h1>Importar pedidos</h1><p>Carregue a tabela de necessidades de transporte exportada do Copilot. Cada linha fica pré-preenchida e só passa a pedido depois de validada.</p></div>
-    <div class="row"><button class="btn" data-act="ipdColar">Colar tabela</button><label class="btn pri" for="up_ipd">Carregar Excel<input id="up_ipd" type="file" accept=".xlsx,.xls,.xlsm" data-ipd="1" hidden></label></div></div>
+    <div class="row">${all.length?`<button class="btn bad" data-act="ipdLimpar" title="Apagar as linhas importadas (os pedidos já criados não são afetados)">Limpar dados</button>`:""}<button class="btn" data-act="ipdColar">Colar tabela</button><label class="btn pri" for="up_ipd">Carregar Excel<input id="up_ipd" type="file" accept=".xlsx,.xls,.xlsm" data-ipd="1" hidden></label></div></div>
     <div class="tabs">${IPD_LISTAS.map(([k,l])=>`<button class="${tab===k?"on":""}" data-act="ipdTab" data-a="${k}">${l} (${L[k].length})</button>`).join("")}</div>
     <p class="muted">${esc(info[2])}</p>
     ${rs.length?`<div class="tw"><table><thead><tr><th>Data</th><th>Obra/Cliente</th><th>Tipo</th><th>Percurso</th><th>Material e quantidade</th><th>E-mail de origem</th><th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`
@@ -3224,8 +3224,20 @@ function ipdModal(m,wrap){
     `<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="ipdColarOk">Importar</button>`);
   if(m.t==="ipdDesc"){const x=(S.d.importacoes||[]).find(i=>i.id===m.id);return wrap(`<h2>Descartar linha importada</h2>`,`<p style="margin-top:0"><b>${esc([x&&x.data?fmtD(x.data):"",x&&(x.obraNum||x.obra),x&&(x.materiais||[]).map(mm=>mm.material).join(", ")].filter(Boolean).join(" · "))}</b></p>${fld("modal.f.motivo","Motivo",{ph:"Ex.: duplicado, já tratado por telefone, não é transporte…"})}`,
     `<button class="btn" data-act="close">Cancelar</button><button class="btn bad" data-act="ipdDescOk">Descartar</button>`,true);}
+  if(m.t==="ipdLimpar"){const all=S.d.importacoes||[];const nA=all.filter(x=>x.estado==="aberto").length;
+    return wrap(`<h2>Limpar dados importados</h2>`,`<p style="margin-top:0">Apaga as linhas da importação. Os pedidos já criados a partir delas <b>não são apagados</b>.</p>${fld("modal.f.ambito","O que limpar",{type:"select",opts:[["abertos",`Só as linhas por tratar — Pré-preenchidos, Pendentes e Alterações (${nA})`],["tudo",`Tudo, incluindo Tratados (${all.length})`]]})}<p class="muted">Esta ação não se pode desfazer. Pode voltar a importar o mesmo Excel depois.</p>`,
+      `<button class="btn" data-act="close">Cancelar</button><button class="btn bad" data-act="ipdLimparOk">Limpar</button>`,true);}
   return null;}
 Object.assign(A,{
+  ipdLimpar(){S.modal={t:"ipdLimpar",f:{ambito:"abertos"}};render();},
+  async ipdLimparOk(){const m=S.modal;if(!m||S.ipdBusy)return;const tudo=m.f.ambito==="tudo";
+    const ids=(S.d.importacoes||[]).filter(x=>tudo||x.estado==="aberto").map(x=>x.id);
+    if(!ids.length){toast("Não há linhas para limpar.");S.modal=null;render();return;}
+    S.ipdBusy=true;S.modal=null;render();toast(`A limpar ${ids.length} linha(s)…`);let n=0;
+    try{for(let i=0;i<ids.length;i+=15){const lote=ids.slice(i,i+15);await Promise.all(lote.map(id=>db.doc("importacoes/"+id).delete()));n+=lote.length;}
+      toast(`${n} linha(s) apagada(s).`);}
+    catch(e){console.error(e);toast(`Limpeza interrompida (${n} apagada(s)): ${errMsg(e)}`,"bad");}
+    finally{S.ipdBusy=false;render();}},
   ipdTab(k){S.ipdTab=k;render();},
   ipdColar(){S.modal={t:"ipdColar",f:{txt:""}};render();},
   async ipdColarOk(){const t=String(S.modal&&S.modal.f.txt||"");if(!t.trim()){toast("Cole a tabela primeiro.","bad");return;}await ipdImportar(IPD.lerTexto(t),"texto colado");},
