@@ -3153,13 +3153,18 @@ function ipdCandidatos(it){const o=ipdObra(it);if(!o||!it.data)return[];
 
 async function ipdImportar(rows,fonte){const its=IPD.importar(rows);
   if(!its||!its.length){toast("Não encontrei a tabela. A primeira linha tem de ter as colunas Data, Tipo, Origem, Destino, Material/Equipamento…","bad");return;}
-  const ex=new Set((S.d.importacoes||[]).map(x=>x.id));let novos=0,rep=0;const tt=nowISO();
-  for(const it of its){if(ex.has(it.chave)){rep++;continue;}const d={...it,estado:"aberto",importadoEm:tt,importadoPor:S.me.id,ficheiro:fonte||""};delete d.chave;
-    try{await db.doc("importacoes/"+it.chave).set(d);novos++;}catch(e){toast(errMsg(e),"bad");return;}}
+  const ex=new Set((S.d.importacoes||[]).map(x=>x.id));const tt=nowISO();
+  const novosIts=its.filter(it=>!ex.has(it.chave)),rep=its.length-novosIts.length;let novos=0;
+  if(novosIts.length)toast(`A importar ${novosIts.length} pedido(s)…`);
+  for(let i=0;i<novosIts.length;i+=15){const lote=novosIts.slice(i,i+15);
+    try{await Promise.all(lote.map(it=>{const d={...it,estado:"aberto",importadoEm:tt,importadoPor:S.me.id,ficheiro:fonte||""};delete d.chave;return db.doc("importacoes/"+it.chave).set(d);}));novos+=lote.length;}
+    catch(e){console.error(e);toast(`Importação interrompida (${novos} gravado(s)): ${errMsg(e)}`,"bad");S.ipdBusy=false;render();return;}}
   S.modal=null;S.ipdTab="pronto";render();
   toast(novos?`${novos} pedido(s) importado(s) de ${its.reduce((s,i)=>s+i.linhas.length,0)} linha(s)${rep?` · ${rep} já tinham sido importados`:""}.`:`Nada de novo: os ${rep} pedido(s) já tinham sido importados.`);}
-async function ipdFicheiro(file){await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
-  for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true});if(IPD.lerLinhas(rows))return ipdImportar(rows,file.name);}
+async function ipdFicheiro(file){if(S.ipdBusy)return;S.ipdBusy=true;toast(`A ler ${file.name}…`);
+  try{await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true,sheetRows:3000});
+  for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true,blankrows:false});if(IPD.lerLinhas(rows))return await ipdImportar(rows,file.name);}
+  }finally{S.ipdBusy=false;}
   toast("Não encontrei a tabela em nenhuma folha. A primeira linha tem de ter as colunas Data, Tipo, Origem, Destino, Material/Equipamento…","bad");}
 async function ipdFeito(id,criados){try{await db.doc("importacoes/"+id).update({estado:"tratado",tratadoEm:nowISO(),tratadoPor:S.me.id,pedidos:criados.map(c=>({id:c.id,numero:c.numero}))});}catch(e){console.warn(e);}}
 
@@ -3190,12 +3195,13 @@ it.grupo?`Mesmo frete (${it.grupo}) que outras linhas da importação.`:"",
   F.instrucoes=[...new Set(ins)].join("\n");F._ipd=it.id;F._auto={c:F.localCarga,d:F.localDescarga};return F;}
 
 function vImportar(){if(!can.log())return denied();const all=S.d.importacoes||[];const tab=S.ipdTab||"pronto";
-  const ab=all.filter(x=>x.estado==="aberto").map(x=>({x,a:IPD.avaliar(x,ipdCtx)}));
+  const om=new Map();const obraM=it=>{if(!om.has(it.id))om.set(it.id,ipdObra(it));return om.get(it.id);};
+  const ab=all.filter(x=>x.estado==="aberto").map(x=>({x,a:IPD.avaliar(x,{obra:obraM,cliente:ipdCliente})}));
   const L={pronto:ab.filter(r=>r.a.lista==="pronto"),pendente:ab.filter(r=>r.a.lista==="pendente"),alteracao:ab.filter(r=>r.a.lista==="alteracao"),tratado:all.filter(x=>x.estado!=="aberto").map(x=>({x,a:null}))};
   const ord=(a,b)=>String(a.x.data||"9999").localeCompare(String(b.x.data||"9999"))||String(a.x.hora||"").localeCompare(String(b.x.hora||""))||String(a.x.obraNum||a.x.obra).localeCompare(String(b.x.obraNum||b.x.obra));
   const rs=[...L[tab]].sort(tab==="tratado"?(a,b)=>String(b.x.tratadoEm||b.x.importadoEm).localeCompare(String(a.x.tratadoEm||a.x.importadoEm)):ord);
   const info=IPD_LISTAS.find(l=>l[0]===tab);
-  const row=({x,a})=>{const o=ipdObra(x);const ms=x.materiais||[];
+  const row=({x,a})=>{const o=obraM(x);const ms=x.materiais||[];
     const falta=a&&a.falta.length?`<div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap">${a.falta.map(f=>`<span class="chip c-bad">Falta: ${esc(f)}</span>`).join("")}</div>`:"";
     const cand=tab==="alteracao"?ipdCandidatos(x):[];
     const acoes=x.estado==="aberto"?`<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${cand.map(p=>`<button class="btn sm" data-act="ped" data-a="${esc(p.id)}" title="Abrir o pedido existente para o alterar">Ver ${esc(p.numero)}</button>`).join("")}<button class="btn sm pri" data-act="ipdValidar" data-a="${esc(x.id)}">${tab==="alteracao"?"Criar como novo":"Validar"}</button>${tab==="alteracao"?`<button class="btn sm" data-act="ipdTratado" data-a="${esc(x.id)}" title="Já alterou o pedido existente">Já tratado</button>`:""}<button class="btn sm ghost" data-act="ipdDescartar" data-a="${esc(x.id)}">Descartar</button></div>`
