@@ -510,6 +510,7 @@ td.selc input,th.selc input{width:16px;height:16px;cursor:pointer}
 <script src="vendor/supabase.js"></script>
 <script src="supa.js?v=20261127b"></script>
 <script src="programacao.js"></script>
+<script src="importar.js"></script>
 <script>
 "use strict";
 try{if(localStorage.getItem("cpsa_side")==="off")window.__sideOff=true;window.__planoVista=localStorage.getItem("cpsa_plano")||"";}catch(e){}
@@ -578,7 +579,7 @@ const TIPO=Object.fromEntries(TIPOS.map(t=>[t.k,t]));
 const TIPO_SHORT={massas:"Massas",viatura:"Viatura",armazem:"Armazém",fornecedor:"Fornecedor",recolha:"Recolha",maquina:"Máquina",cisterna:"Cisterna"};
 const ROLE_LABEL={admin:"Administrador",logistica:"Gestor de logística",obra:"Gestor de obra",consulta:"Consulta e análise"};
 const CFG_DEF={toleranciaMin:0,duracaoPadraoH:4,jornadaH:10,jornadaMaxH:14,tCargaMin:30,tDescargaMin:30,sedePadrao:"Tojal",sedes:[{nome:"Tojal",obra:"401"},{nome:"Alenquer",obra:"402"},{nome:"Montemor-o-Novo",obra:"406"},{nome:"Cano",obra:"410.1"},{nome:"Santa Eulália",obra:"410.2"},{nome:"Vale Rodrigues",obra:"408.1"},{nome:"Caldas da Rainha",obra:"415"}],alertaH:24,refPrazo:"previstoFim",minCustos:5,unidades:["t","kg","m³","L","un"],boxes:[],emailAtivo:false};
-const COLS=["utilizadores","acessos","categorias","equipamentos","materiais","zonas","cfg","obras","viaturas","transportadoras","fornecedores","gestores","pedidos","notificacoes","sl","eliminados","convites","clientes","partidas","motoristas","encarregados","programacao"];
+const COLS=["utilizadores","acessos","categorias","equipamentos","materiais","zonas","cfg","obras","viaturas","transportadoras","fornecedores","gestores","pedidos","notificacoes","sl","eliminados","convites","clientes","partidas","motoristas","encarregados","programacao","importacoes"];
 
 /* ========== estado ========== */
 const S={pedAgr:(()=>{try{return localStorage.getItem("cpsa_pedagr")!=="0";}catch(e){return true;}})(),todaFrota:(()=>{try{return localStorage.getItem("cpsa_todafrota2")!=="0";}catch(e){return true;}})(),sideOff:!!window.__sideOff,agSideOff:(()=>{try{return localStorage.getItem("cpsa_agside")==="off";}catch(e){return false;}})(),
@@ -1110,15 +1111,15 @@ function lineChart(keys,series,o={}){if(!keys.length)return `<div class="empty">
 function seriesKeys(list,dateFn,gran,max=24){const ks=[...new Set(list.map(dateFn).filter(Boolean).map(d=>periodKey(d,gran)))].sort();return ks.slice(-max);}
 
 /* ========== shell ========== */
-const NAV_IC={"distribuicao":"<circle cx=\"6\" cy=\"6\" r=\"2.5\"/><circle cx=\"18\" cy=\"6\" r=\"2.5\"/><circle cx=\"12\" cy=\"18\" r=\"2.5\"/><path d=\"M8.5 6h7M7.2 8.2l3.6 7.6M16.8 8.2l-3.6 7.6\"/>","dashboard": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"2\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"2\"/>", "relatorios": "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/>", "pedidos": "<path d=\"M9 5h10M9 12h10M9 19h10\"/><circle cx=\"4.5\" cy=\"5\" r=\"1.2\"/><circle cx=\"4.5\" cy=\"12\" r=\"1.2\"/><circle cx=\"4.5\" cy=\"19\" r=\"1.2\"/>", "novo": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>", "aprovacoes": "<path d=\"M20 6 9 17l-5-5\"/>", "agenda": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M3 10h18M8 3v4M16 3v4\"/>", "planeamento": "<path d=\"M3 17V8h11v9\"/><path d=\"M14 11h4l3 3v3h-7\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/>", "viagens": "<circle cx=\"12\" cy=\"13\" r=\"8\"/><path d=\"M12 9v4l2.5 2.5M9 2h6\"/>", "frota": "<path d=\"M2 16V7h12v9\"/><path d=\"M14 10h5l3 3v3h-8\"/><circle cx=\"6\" cy=\"17\" r=\"2\"/><circle cx=\"18\" cy=\"17\" r=\"2\"/>", "externos": "<path d=\"M7 17 17 7M8 7h9v9\"/>", "obras": "<path d=\"M2 20h20M5 20V9l7-5 7 5v11\"/><path d=\"M10 20v-5h4v5\"/>", "materiais": "<path d=\"M21 8 12 3 3 8l9 5 9-5z\"/><path d=\"M3 8v8l9 5 9-5V8\"/>", "utilizadores": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-4 3-6 7-6s7 2 7 6\"/><path d=\"M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5\"/>", "configuracoes": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z\"/>"};
+const NAV_IC={"importar":"<path d=\"M12 3v12M7 10l5 5 5-5\"/><path d=\"M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2\"/>","distribuicao":"<circle cx=\"6\" cy=\"6\" r=\"2.5\"/><circle cx=\"18\" cy=\"6\" r=\"2.5\"/><circle cx=\"12\" cy=\"18\" r=\"2.5\"/><path d=\"M8.5 6h7M7.2 8.2l3.6 7.6M16.8 8.2l-3.6 7.6\"/>","dashboard": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"2\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"2\"/>", "relatorios": "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/>", "pedidos": "<path d=\"M9 5h10M9 12h10M9 19h10\"/><circle cx=\"4.5\" cy=\"5\" r=\"1.2\"/><circle cx=\"4.5\" cy=\"12\" r=\"1.2\"/><circle cx=\"4.5\" cy=\"19\" r=\"1.2\"/>", "novo": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>", "aprovacoes": "<path d=\"M20 6 9 17l-5-5\"/>", "agenda": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M3 10h18M8 3v4M16 3v4\"/>", "planeamento": "<path d=\"M3 17V8h11v9\"/><path d=\"M14 11h4l3 3v3h-7\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/>", "viagens": "<circle cx=\"12\" cy=\"13\" r=\"8\"/><path d=\"M12 9v4l2.5 2.5M9 2h6\"/>", "frota": "<path d=\"M2 16V7h12v9\"/><path d=\"M14 10h5l3 3v3h-8\"/><circle cx=\"6\" cy=\"17\" r=\"2\"/><circle cx=\"18\" cy=\"17\" r=\"2\"/>", "externos": "<path d=\"M7 17 17 7M8 7h9v9\"/>", "obras": "<path d=\"M2 20h20M5 20V9l7-5 7 5v11\"/><path d=\"M10 20v-5h4v5\"/>", "materiais": "<path d=\"M21 8 12 3 3 8l9 5 9-5z\"/><path d=\"M3 8v8l9 5 9-5V8\"/>", "utilizadores": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-4 3-6 7-6s7 2 7 6\"/><path d=\"M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5\"/>", "configuracoes": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z\"/>"};
 Object.assign(NAV_IC,{preplan:NAV_IC.pedidos,paraaprov:NAV_IC.aprovacoes,planfinal:NAV_IC.agenda});
 const navIc=k=>NAV_IC[k]?`<svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_IC[k]}</svg>`:"";
 const NAV=[{n:"1",k:"dashboard",l:"Dashboard",sub:[["relatorios","Relatórios e análises"]]},
-  {n:"2",l:"Pedidos",sub:[["pedidos","Lista de pedidos"],["novo","Novo pedido"]]},
+  {n:"2",l:"Pedidos",sub:[["pedidos","Lista de pedidos"],["novo","Novo pedido"],["importar","Importar pedidos"]]},
   {n:"3",l:"Planeamento",sub:[["preplan","Pré-planeamento"],["paraaprov","Para aprovação"],["planfinal","Planeamento final"],["planeamento","Auxílio ao planeamento de máquinas"],["viagens","Auxílio aos tempos de viagens"],["distribuicao","Distribuição de frota"]]},
   {n:"4",l:"Definições",sub:[["frota","Frota própria"],["externos","Veículos externos"],["obras","Obras/Clientes"],["materiais","Máquinas e materiais"],["utilizadores","Utilizadores"],["configuracoes","Configurações"]]}];
 const NAV_ROUTES=NAV.flatMap(g=>[...(g.k?[[g.k,g.l]]:[]),...g.sub]);
-function navVisible(r){const R=role();if(r==="novo")return can.pedido();if(r==="aprovacoes"||r==="preplan"||r==="paraaprov")return can.log();if(r==="planfinal")return perm("pag","agenda");if(r==="utilizadores")return can.admin();if(r==="configuracoes")return R==="admin"||realRole()==="admin";return perm("pag",r);}
+function navVisible(r){const R=role();if(r==="novo")return can.pedido();if(r==="importar")return can.log();if(r==="aprovacoes"||r==="preplan"||r==="paraaprov")return can.log();if(r==="planfinal")return perm("pag","agenda");if(r==="utilizadores")return can.admin();if(r==="configuracoes")return R==="admin"||realRole()==="admin";return perm("pag",r);}
 function shell(){
   const r=role();const pend=scope().filter(p=>p.estado===EST_APR).length;const nn=minhasNotifs().filter(n=>n.em>lidasAte()).length+alertasCalc().length;
   const me=S.me;wantProf([me.id]);
@@ -1139,7 +1140,7 @@ function notifPanel(){const lid=lidasAte();const al=alertasCalc();const ns=minha
   ${al.map(a=>`<button class="n new" data-act="${a.route?"goto":"ped"}" data-a="${a.route||a.p.id}"><span class="chip ${a.cls==="bad"?"c-bad":"c-warn"}">Alerta</span><span>${esc(a.txt)}</span></button>`).join("")}
   ${ns.map(n=>`<button class="n ${n.em>lid?"new":""}" data-act="ped" data-a="${esc(n.pedidoId)}"><span>${esc(n.texto)}</span><small>${fmtDT(n.em)} · ${esc(nome(n.por))}</small></button>`).join("")||(!al.length?`<div class="empty" style="margin:12px">Sem notificações.</div>`:"")}</div>`;}
 
-function view(){if(!navVisible(S.route||"dashboard")){const first=[...NAV.flatMap(g=>[g.k,...g.sub.map(x=>x[0])])].filter(Boolean).find(navVisible);if(first&&first!==S.route){setTimeout(()=>{location.hash=first;},0);return "";}return denied();}switch(S.route){case"pedidos":return vPedidos();case"novo":return vNovo();case"preplan":return vAprov("pre");case"paraaprov":return vAprov("apr");case"planfinal":return vAgenda({final:true});case"planeamento":return vPlaneamento("maq");case"viagens":return vPlaneamento("viagens");case"distribuicao":return vDistrib();case"frota":return vFrota();case"externos":return vExternos();case"obras":return vObras();case"materiais":return vCatalogo();case"relatorios":return vRelatorios();case"utilizadores":return vUsers();case"configuracoes":return vConfig();default:return vDash();}}
+function view(){if(!navVisible(S.route||"dashboard")){const first=[...NAV.flatMap(g=>[g.k,...g.sub.map(x=>x[0])])].filter(Boolean).find(navVisible);if(first&&first!==S.route){setTimeout(()=>{location.hash=first;},0);return "";}return denied();}switch(S.route){case"pedidos":return vPedidos();case"novo":return vNovo();case"importar":return vImportar();case"preplan":return vAprov("pre");case"paraaprov":return vAprov("apr");case"planfinal":return vAgenda({final:true});case"planeamento":return vPlaneamento("maq");case"viagens":return vPlaneamento("viagens");case"distribuicao":return vDistrib();case"frota":return vFrota();case"externos":return vExternos();case"obras":return vObras();case"materiais":return vCatalogo();case"relatorios":return vRelatorios();case"utilizadores":return vUsers();case"configuracoes":return vConfig();default:return vDash();}}
 function denied(){return `<div class="empty">O seu perfil não tem acesso a esta área.</div>`;}
 
 /* ========== pesquisa global ========== */
@@ -1480,7 +1481,7 @@ async function guardarPed(submeter,opt={}){const F=S.form;F.err="";const t=F.tip
         const q={id:ref.id,numero,criadoEm:tt,criadoPor:S.me.id,estado:submeter?estSub:"Rascunho",paraAprovacao:aprov,...dat,grupoId:grupo,combId:dat.combTot?grupo:null,recurso:{},historico:[{em:tt,por:S.me.id,acao:"Criado",detalhe:TIPO[t].n+(grupo?` (${datas.length} pedidos criados em conjunto${dat.combTot?" · carga combinada":""})`:"")}].concat(submeter?[{em:tt,por:S.me.id,acao:aprov?"Submetido para aprovação":"Submetido (entra logo em pedidos)",detalhe:""}]:[])};
         if(submeter)q.submetidoEm=tt;await W(()=>ref.set(Object.fromEntries(Object.entries(q).filter(([k])=>k!=="id"))));criados.push(q);
         if(submeter&&criados.length>1)notify(aprov?"submetido":"novo",q,`${q.numero} ${aprov?"aguarda aprovação":"novo pedido por agendar"} · ${TIPO_SHORT[t]} (${destTxt(q)})`,["perfil:logistica",...logIds(q).filter(x=>!String(x).startsWith("g:")).map(u=>"u:"+u)]);}
-      p=criados[0];if(criados.length>1){toast(`${criados.length} pedidos ${submeter?(aprov?"submetidos para aprovação":"registados e por agendar"):"guardados como rascunho"}: ${criados.map(c=>c.numero).join(", ")}.`);S.form=null;location.hash="pedidos";render();return;}}
+      p=criados[0];if(F._ipd)await ipdFeito(F._ipd,criados);if(criados.length>1){toast(`${criados.length} pedidos ${submeter?(aprov?"submetidos para aprovação":"registados e por agendar"):"guardados como rascunho"}: ${criados.map(c=>c.numero).join(", ")}.`);S.form=null;location.hash="pedidos";render();return;}}
     if(submeter)notify(aprov?"submetido":"novo",p,`${p.numero} ${aprov?"aguarda aprovação":"novo pedido por agendar"} · ${TIPO_SHORT[t]}${p.prioridade==="urgente"?" · URGENTE":""} (${destTxt(p)})`,["perfil:logistica",...gestoresDoPedido(p).map(g=>g.utilizadorId).filter(Boolean).map(u=>"u:"+u)]);
     toast(submeter?(aprov?`Pedido ${p.numero} submetido para aprovação.`:`Pedido ${p.numero} registado e por agendar.`):`Rascunho ${p.numero} guardado.`);S.form=null;location.hash="pedidos";openPed(p.id);
   }catch(e){btns.forEach(b=>b.disabled=false);}}
@@ -2279,6 +2280,7 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
   const wrap=(title,body,foot,narrow)=>`<div class="scrim" data-act="closeBg"><div class="drawer ${narrow?"narrow":""}" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<[^>]+>/g,""))}"><div class="dhd"><div>${title}</div><button class="btn ghost" data-act="close" aria-label="Fechar">✕</button></div><div class="mbody">${body}</div>${foot?`<div class="dft">${foot}</div>`:""}</div></div>`;
   if(m.t==="combinar")return combModalHtml(m,wrap);
   if(m.t==="obrasDup")return obrasDupHtml(m,wrap);
+  if(m.t==="ipdColar"||m.t==="ipdDesc")return ipdModal(m,wrap);
   if(m.t==="impProg"&&S.impProg)return impProgHtml(wrap);
   if(m.t==="enc")return encFormHtml(m,wrap);
   if(m.t==="encDup")return encDupHtml(wrap);
@@ -3131,6 +3133,104 @@ let _cvDone=new Set();
 async function syncConvites(){if(!db||!S.me.id||!COLS.every(c=>S.loaded[c]))return;
   const em=normEmail(S.me.email||"");if(_cvDone.has("me")||!em||!S.d.convites.some(c=>c.ativo!==false&&!c.usadoPor&&normEmail(c.email)===em))return;_cvDone.add("me");
   try{const {data,error}=await window.CPSA_SB.rpc("ativar_convite");if(error)throw error;if(data&&data.perfil==="admin"){S.me.isOwner=true;S.me.canEdit=true;render();}}catch(e){console.warn(e);}}
+/* ========== Importar pedidos (tabela de necessidades de transporte do Copilot) ==========
+   importacoes/{chave}: {linhas[],materiais[],data,hora,tipo,obraNum,obra,origem,destino,classif,grupo,ref,...,
+     estado:"aberto"|"tratado"|"descartado",importadoEm,importadoPor,ficheiro,pedidos:[{id,numero}],motivo}
+   Leitura e classificação em importar.js (window.IPD). Agregados → Fornecedor; Resíduos → Recolha. */
+const IPD_LISTAS=[["pronto","Pré-preenchidos","Só falta validar e submeter."],["pendente","Informação pendente","Falta informação no e-mail: complete no formulário ou peça-a à obra."],["alteracao","Alterações","Retificações e acréscimos a pedidos já feitos: aplique ao pedido existente ou crie como novo."],["tratado","Tratados","Já validados ou descartados."]];
+function ipdObra(it){const os=S.d.obras.filter(o=>o.ativa!==false);const num=c=>(String(c||"").match(/\d{3,5}/)||[])[0]||"";
+  if(it.obraNum){const o=os.find(o=>num(o.codigo)===it.obraNum);if(o)return o;}
+  return ipdLocObra(it.obra);}
+function ipdLocObra(txt){const n=normNome(txt);if(n.length<3)return null;const os=S.d.obras.filter(o=>o.ativa!==false);const num=(n.match(/\b\d{3,5}\b/)||[])[0];
+  if(num){const o=os.find(o=>(String(o.codigo||"").match(/\d{3,5}/)||[])[0]===num);if(o)return o;}
+  return obraDeTexto(txt)||os.find(o=>normNome(o.nome)===n)||os.find(o=>{const on=normNome(o.nome);return on.length>=4&&(n.includes(on)||on.includes(n));})||null;}
+function ipdCliente(it){const n=normNome(String(it.obra||"").split(/\s+-\s+/)[0]);if(!n)return null;
+  return (S.d.clientes||[]).find(c=>{const cn=normNome(c.nome);return cn&&(cn===n||cn.startsWith(n+" ")||n.startsWith(cn+" ")||cn===n.split(" ")[0]);})||null;}
+const ipdCtx={obra:ipdObra,cliente:ipdCliente};
+const ipdQtd=m=>m.qtdTxt?`${m.qtdTxt}${m.un?" "+m.un:""}`:"";
+function ipdCandidatos(it){const o=ipdObra(it);if(!o||!it.data)return[];
+  return scope().filter(p=>p.obraId===o.id&&p.estado!=="Cancelado"&&p.estado!=="Rejeitado"&&[p.pretendidaEm,p.periodoInicio].filter(Boolean).some(d=>dayKey(d)===it.data)).slice(0,6);}
+
+async function ipdImportar(rows,fonte){const its=IPD.importar(rows);
+  if(!its||!its.length){toast("Não encontrei a tabela. A primeira linha tem de ter as colunas Data, Tipo, Origem, Destino, Material/Equipamento…","bad");return;}
+  const ex=new Set((S.d.importacoes||[]).map(x=>x.id));let novos=0,rep=0;const tt=nowISO();
+  for(const it of its){if(ex.has(it.chave)){rep++;continue;}const d={...it,estado:"aberto",importadoEm:tt,importadoPor:S.me.id,ficheiro:fonte||""};delete d.chave;
+    try{await db.doc("importacoes/"+it.chave).set(d);novos++;}catch(e){toast(errMsg(e),"bad");return;}}
+  S.modal=null;S.ipdTab="pronto";render();
+  toast(novos?`${novos} pedido(s) importado(s) de ${its.reduce((s,i)=>s+i.linhas.length,0)} linha(s)${rep?` · ${rep} já tinham sido importados`:""}.`:`Nada de novo: os ${rep} pedido(s) já tinham sido importados.`);}
+async function ipdFicheiro(file){await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
+  for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true});if(IPD.lerLinhas(rows))return ipdImportar(rows,file.name);}
+  toast("Não encontrei a tabela em nenhuma folha. A primeira linha tem de ter as colunas Data, Tipo, Origem, Destino, Material/Equipamento…","bad");}
+async function ipdFeito(id,criados){try{await db.doc("importacoes/"+id).update({estado:"tratado",tratadoEm:nowISO(),tratadoPor:S.me.id,pedidos:criados.map(c=>({id:c.id,numero:c.numero}))});}catch(e){console.warn(e);}}
+
+/* formulário de novo pedido pré-preenchido a partir de uma linha importada */
+function ipdForm(it){const t=it.tipo;const o=ipdObra(it);const F=novoForm();F.obraId=o?o.id:"";S.form=F;
+  F.tipo=t;F.categoriaId=t==="cisterna"?"cisternas":"";aplicarLocaisPadrao(F);
+  const ms=it.materiais||[];const m0=ms[0]||{};const isT=m=>/^t(on)?$/i.test(m.un||"");const isV=m=>/^(un|paletes?)$/i.test(m.un||"");const isC=m=>/^(cargas?|viagens?)$/i.test(m.un||"");
+  const desc=m=>[m.material,!isT(m)&&!isV(m)&&m.qtdTxt?`(${ipdQtd(m)})`:""].filter(Boolean).join(" ");
+  const setLoc=(qual,id,texto)=>{if(id){F[qual==="c"?"obraCarga":"obraDesc"]=id;obraLocSet(F,qual,id);}else{F[qual==="c"?"obraCarga":"obraDesc"]="__outro";obraLocSet(F,qual,"__outro");F[qual==="c"?"localCarga":"localDescarga"]=texto||"";}};
+  const oLoc=o?`${o.codigo} · ${o.nome}`:"";
+  if(NOVO_LAY.includes(t)){
+    if(t==="recolha"){setLoc("c",o?o.id:(ipdLocObra(it.origem)||{}).id,it.origem);const d=ipdLocObra(it.destino);setLoc("d",null,d?`${d.codigo} · ${d.nome}`:it.destino);if(d)F.coordDescarga=obraCoordTxt(d);if(o)F.obraId=o.id;}
+    else{const c=ipdLocObra(it.origem);setLoc("c",c&&c.id!==(o&&o.id)?c.id:null,it.origem);setLoc("d",o?o.id:null,it.destino);}}
+  else if(t==="maquina"){F.localCarga=it.origem;F.localDescarga=o?oLoc:it.destino;F.maquinas=[...new Set(ms.flatMap(m=>String(m.material).match(/\b\d{4,6}\b/g)||[]))].filter(n=>maqBy(n));}
+  else if(t==="viatura"){F.localDescarga=o?(obraLocal(o)||oLoc):it.destino;F.periodoInicio_d=it.data||"";F.periodoInicio_h=it.hora&&!it.horaAte?it.hora:"";F.periodoFim_d=it.data||"";F.periodoFim_h="";}
+  else if(t==="cisterna"){const c=ipdCliente(it);F.clienteId=c?c.id:"__outro";F.cliente=c?c.nome:String(it.obra||"").split(/\s+-\s+/)[0];F.localCarga=it.origem;F.localDescarga=it.destino;
+    const mc=matsCisterna().find(x=>{const a=normNome(x.nome),b=normNome(m0.material);return a&&b&&(b.includes(a)||a.includes(b));});F.cMat=mc?mc.id:"__outro";F.cMatOutro=mc?"":m0.material||"";F.nCargas=isC(m0)&&m0.qtd?String(m0.qtd):"1";F.cPeso=isT(m0)&&m0.qtd!=null?String(m0.qtd):"";}
+  if(t!=="viatura"){F.pretendidaEm_d=it.data||"";F.pretendidaEm_h=it.hora&&!it.horaAte?it.hora:"";}
+  if(t==="armazem"||t==="fornecedor"){F.cDesc=desc(m0);F.cPeso=isT(m0)&&m0.qtd!=null?String(m0.qtd):"";F.cVol=isV(m0)&&m0.qtd!=null?String(m0.qtd):"";
+    F.mExtra=ms.slice(1).map(m=>({cDesc:desc(m),cMat:"",cPeso:isT(m)&&m.qtd!=null?String(m.qtd):"",cVol:isV(m)&&m.qtd!=null?String(m.qtd):"",cC:"",cL:"",cA:""}));
+    if(t==="fornecedor"){const fo=(S.d.fornecedores||[]).find(f=>{const a=normNome(f.nome),b=normNome(it.origem);return a&&b&&(a===b||b.includes(a)||a.includes(b));});F.fornecedorId=fo?fo.id:"__outro";F.fornecedorNome=fo?fo.nome:it.origem;}}
+  if(t==="recolha"){F.cDesc=ms.map(m=>[m.material,ipdQtd(m)].filter(Boolean).join(" ")).join("; ");F.nCargas=ms.length===1&&isC(m0)&&m0.qtd?String(m0.qtd):"1";F.cPeso=ms.length===1&&isT(m0)&&m0.qtd!=null?String(m0.qtd):"";}
+  if(t==="massas"){F.mOp=/fres/i.test(m0.material||"")?"fresagem":"massas";F.mTon=isT(m0)&&m0.qtd!=null?String(m0.qtd):"";
+    const en=(S.d.encarregados||[]).find(e=>[it.contacto,it.requisitante].some(n=>n&&normNome(e.nome)===normNome(n)));if(en)F.mEnc=en.nome;}
+  const ins=[it.viatura?`Viatura pedida: ${it.viatura}`:"",it.horaAte&&it.hora?`Até às ${it.hora}`:"",it.requisitante?`Requisitante: ${it.requisitante}`:"",it.contacto?`Contacto na receção: ${it.contacto}`:"",
+it.grupo?`Mesmo frete (${it.grupo}) que outras linhas da importação.`:"",
+    ...ms.map(m=>m.obs?(ms.length>1?`${m.material}: ${m.obs}`:m.obs):""),it.alterar?`Altera o pedido de: ${it.alterar}`:"",it.ref?`Origem do pedido: ${it.ref}`:""].filter(Boolean);
+  F.instrucoes=[...new Set(ins)].join("\n");F._ipd=it.id;F._auto={c:F.localCarga,d:F.localDescarga};return F;}
+
+function vImportar(){if(!can.log())return denied();const all=S.d.importacoes||[];const tab=S.ipdTab||"pronto";
+  const ab=all.filter(x=>x.estado==="aberto").map(x=>({x,a:IPD.avaliar(x,ipdCtx)}));
+  const L={pronto:ab.filter(r=>r.a.lista==="pronto"),pendente:ab.filter(r=>r.a.lista==="pendente"),alteracao:ab.filter(r=>r.a.lista==="alteracao"),tratado:all.filter(x=>x.estado!=="aberto").map(x=>({x,a:null}))};
+  const ord=(a,b)=>String(a.x.data||"9999").localeCompare(String(b.x.data||"9999"))||String(a.x.hora||"").localeCompare(String(b.x.hora||""))||String(a.x.obraNum||a.x.obra).localeCompare(String(b.x.obraNum||b.x.obra));
+  const rs=[...L[tab]].sort(tab==="tratado"?(a,b)=>String(b.x.tratadoEm||b.x.importadoEm).localeCompare(String(a.x.tratadoEm||a.x.importadoEm)):ord);
+  const info=IPD_LISTAS.find(l=>l[0]===tab);
+  const row=({x,a})=>{const o=ipdObra(x);const ms=x.materiais||[];
+    const falta=a&&a.falta.length?`<div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap">${a.falta.map(f=>`<span class="chip c-bad">Falta: ${esc(f)}</span>`).join("")}</div>`:"";
+    const cand=tab==="alteracao"?ipdCandidatos(x):[];
+    const acoes=x.estado==="aberto"?`<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${cand.map(p=>`<button class="btn sm" data-act="ped" data-a="${esc(p.id)}" title="Abrir o pedido existente para o alterar">Ver ${esc(p.numero)}</button>`).join("")}<button class="btn sm pri" data-act="ipdValidar" data-a="${esc(x.id)}">${tab==="alteracao"?"Criar como novo":"Validar"}</button>${tab==="alteracao"?`<button class="btn sm" data-act="ipdTratado" data-a="${esc(x.id)}" title="Já alterou o pedido existente">Já tratado</button>`:""}<button class="btn sm ghost" data-act="ipdDescartar" data-a="${esc(x.id)}">Descartar</button></div>`
+      :`<div style="text-align:right"><span class="chip ${x.estado==="tratado"?"c-ok":"c-idle"}">${x.estado==="tratado"?"Tratado":"Descartado"}</span>${(x.pedidos||[]).map(p=>` <button class="btn sm ghost" data-act="ped" data-a="${esc(p.id)}">${esc(p.numero)}</button>`).join("")}${x.motivo?`<div><small class="muted">${esc(x.motivo)}</small></div>`:""}<div><button class="btn sm ghost" data-act="ipdReabrir" data-a="${esc(x.id)}">Reabrir</button></div></div>`;
+    return `<tr><td style="white-space:nowrap">${x.data?fmtD(x.data):"<b style='color:var(--bad)'>Sem dia</b>"}${x.hora?`<br><small>${x.horaAte?"até ":""}${esc(x.hora)}</small>`:""}</td>
+      <td>${o?`<b>${esc(o.codigo)}</b> · ${esc(o.nome)}`:`<span style="${x.tipo==="cisterna"?"":"color:var(--bad)"}">${esc([x.obraNum,x.obra].filter(Boolean).join(" · ")||"—")}</span>`}${x.obra&&o&&normNome(x.obra)!==normNome(o.nome)?`<br><small class="muted">${esc(x.obra)}</small>`:""}</td>
+      <td>${esc(TIPO_SHORT[x.tipo]||x.tipoTxt||"—")}${x.tipoTxt&&TIPO_SHORT[x.tipo]!==x.tipoTxt?`<br><small class="muted">${esc(x.tipoTxt)}</small>`:""}${x.classif?`<br><small class="muted">${esc(x.classif)}</small>`:""}</td>
+      <td>${esc(x.origem||"—")} → ${esc(x.destino||"—")}${x.grupo?`<br><span class="chip c-idle" title="Mesma viatura ou viagem que outras linhas">Frete ${esc(x.grupo)}</span>`:""}</td>
+      <td>${ms.map(m=>`<div>${esc(m.material||"—")}${m.qtdTxt?` · <b>${esc(ipdQtd(m))}</b>`:""}</div>`).join("")}${x.viatura?`<small class="muted">Viatura: ${esc(x.viatura)}</small>`:""}${falta}</td>
+      <td style="max-width:260px"><small>${esc(x.ref||"—")}</small>${x.requisitante?`<br><small class="muted">${esc(x.requisitante)}</small>`:""}${ms.filter(m=>m.obs).map(m=>`<br><small class="muted">${esc(m.obs)}</small>`).join("")}</td>
+      <td>${acoes}</td></tr>`;};
+  return `<div class="phead"><div><h1>Importar pedidos</h1><p>Carregue a tabela de necessidades de transporte exportada do Copilot. Cada linha fica pré-preenchida e só passa a pedido depois de validada.</p></div>
+    <div class="row"><button class="btn" data-act="ipdColar">Colar tabela</button><label class="btn pri" for="up_ipd">Carregar Excel<input id="up_ipd" type="file" accept=".xlsx,.xls,.xlsm" data-ipd="1" hidden></label></div></div>
+    <div class="tabs">${IPD_LISTAS.map(([k,l])=>`<button class="${tab===k?"on":""}" data-act="ipdTab" data-a="${k}">${l} (${L[k].length})</button>`).join("")}</div>
+    <p class="muted">${esc(info[2])}</p>
+    ${rs.length?`<div class="tw"><table><thead><tr><th>Data</th><th>Obra/Cliente</th><th>Tipo</th><th>Percurso</th><th>Material e quantidade</th><th>E-mail de origem</th><th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`
+      :`<div class="empty">${all.length?"Nada nesta lista.":"Ainda não importou nenhuma tabela. Use <b>Carregar Excel</b> ou <b>Colar tabela</b>."}</div>`}`;}
+function ipdModal(m,wrap){
+  if(m.t==="ipdColar")return wrap(`<h2>Colar tabela</h2>`,`<p class="muted" style="margin-top:0">Copie a tabela do Copilot (incluindo a linha dos títulos: ID, Data, Hora, Nº Obra…) e cole aqui.</p>${fld("modal.f.txt","Tabela",{type:"textarea",rows:14})}`,
+    `<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="ipdColarOk">Importar</button>`);
+  if(m.t==="ipdDesc"){const x=(S.d.importacoes||[]).find(i=>i.id===m.id);return wrap(`<h2>Descartar linha importada</h2>`,`<p style="margin-top:0"><b>${esc([x&&x.data?fmtD(x.data):"",x&&(x.obraNum||x.obra),x&&(x.materiais||[]).map(mm=>mm.material).join(", ")].filter(Boolean).join(" · "))}</b></p>${fld("modal.f.motivo","Motivo",{ph:"Ex.: duplicado, já tratado por telefone, não é transporte…"})}`,
+    `<button class="btn" data-act="close">Cancelar</button><button class="btn bad" data-act="ipdDescOk">Descartar</button>`,true);}
+  return null;}
+Object.assign(A,{
+  ipdTab(k){S.ipdTab=k;render();},
+  ipdColar(){S.modal={t:"ipdColar",f:{txt:""}};render();},
+  async ipdColarOk(){const t=String(S.modal&&S.modal.f.txt||"");if(!t.trim()){toast("Cole a tabela primeiro.","bad");return;}await ipdImportar(IPD.lerTexto(t),"texto colado");},
+  ipdValidar(id){const x=(S.d.importacoes||[]).find(i=>i.id===id);if(!x)return;if(!x.tipo){toast("Tipo de transporte desconhecido: escolha o tipo no formulário.","bad");}
+    ipdForm(x);S.modal=null;location.hash="novo";render();},
+  ipdDescartar(id){S.modal={t:"ipdDesc",id,f:{motivo:""}};render();},
+  async ipdDescOk(){const m=S.modal;if(!m)return;await W(()=>db.doc("importacoes/"+m.id).update({estado:"descartado",motivo:String(m.f.motivo||"").trim(),tratadoEm:nowISO(),tratadoPor:S.me.id}),"Linha descartada.");S.modal=null;render();},
+  async ipdTratado(id){await W(()=>db.doc("importacoes/"+id).update({estado:"tratado",motivo:"Aplicado a um pedido existente",tratadoEm:nowISO(),tratadoPor:S.me.id}),"Marcada como tratada.");render();},
+  async ipdReabrir(id){await W(()=>db.doc("importacoes/"+id).update({estado:"aberto",motivo:"",pedidos:[]}),"Linha reaberta.");render();}
+});
+
 /* ========== clientes de cisternas: matriz cliente × produto ========== */
 function parseMatrizClientes(rows){const txt=v=>v==null?"":String(v).replace(/\u00a0/g," ").trim();
   const hi=rows.findIndex(r=>r&&r.slice(1).filter(v=>txt(v)).length>=2);if(hi<0)return null;
@@ -3222,6 +3322,7 @@ document.addEventListener("change",async e=>{const t=e.target;if(t.dataset&&t.da
     if(t.dataset.b.startsWith("f.")||t.dataset.b.startsWith("S."))Object.keys(S.pg).forEach(k=>S.pg[k]=0);
     render();return;}
   if(t.dataset&&t.dataset.dist){const [k,id,sl]=t.dataset.dist.split("|");if(k==="reb")await distSetReboque(id,+sl,t.value);else if(t.value==="__novo"){A.motEdit("");S.modal.ret=id;S.modal.f.empresa=M.via[id]?.empresa||S.modal.f.empresa;render();}else await distSetMotorista(id,t.value);return;}
+  if(t.dataset&&t.dataset.ipd){const file=t.files[0];t.value="";if(file)try{await ipdFicheiro(file);}catch(e){console.error(e);toast("Não foi possível ler o ficheiro Excel.","bad");}return;}
   if(t.dataset&&t.dataset.lig){const file=t.files[0];t.value="";if(file)try{await importLig(file);}catch(e){console.error(e);toast("Não foi possível ler o ficheiro.","bad");}return;}
   if(t.dataset&&t.dataset.motl){const file=t.files[0],emp=t.dataset.motl;t.value="";if(!file)return;try{await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});
       const hi=rows.findIndex(r=>r.some(c=>/motorista|^nome/i.test(String(c))));if(hi<0){toast("Não encontrei a coluna Nome ou Motorista.","bad");return;}const H=rows[hi].map(c=>String(c).toLowerCase());const cN=H.findIndex(h=>/motorista|^nome/.test(h)),cE=H.findIndex(h=>/empresa/.test(h)),cF=H.findIndex(h=>/n.*func|n\.?º?\s*f/.test(h)),cC=H.findIndex(h=>/contacto|telem|telef/.test(h));
