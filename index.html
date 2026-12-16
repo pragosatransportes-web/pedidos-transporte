@@ -1481,9 +1481,9 @@ async function guardarPed(submeter,opt={}){const F=S.form;F.err="";const t=F.tip
         const q={id:ref.id,numero,criadoEm:tt,criadoPor:S.me.id,estado:submeter?estSub:"Rascunho",paraAprovacao:aprov,...dat,grupoId:grupo,combId:dat.combTot?grupo:null,recurso:{},historico:[{em:tt,por:S.me.id,acao:"Criado",detalhe:TIPO[t].n+(grupo?` (${datas.length} pedidos criados em conjunto${dat.combTot?" · carga combinada":""})`:"")}].concat(submeter?[{em:tt,por:S.me.id,acao:aprov?"Submetido para aprovação":"Submetido (entra logo em pedidos)",detalhe:""}]:[])};
         if(submeter)q.submetidoEm=tt;await W(()=>ref.set(Object.fromEntries(Object.entries(q).filter(([k])=>k!=="id"))));criados.push(q);
         if(submeter&&criados.length>1)notify(aprov?"submetido":"novo",q,`${q.numero} ${aprov?"aguarda aprovação":"novo pedido por agendar"} · ${TIPO_SHORT[t]} (${destTxt(q)})`,["perfil:logistica",...logIds(q).filter(x=>!String(x).startsWith("g:")).map(u=>"u:"+u)]);}
-      p=criados[0];if(F._ipd)await ipdFeito(F._ipd,criados);if(criados.length>1){toast(`${criados.length} pedidos ${submeter?(aprov?"submetidos para aprovação":"registados e por agendar"):"guardados como rascunho"}: ${criados.map(c=>c.numero).join(", ")}.`);S.form=null;location.hash="pedidos";render();return;}}
+      p=criados[0];if(F._ipd)await ipdFeito(F._ipd,criados);if(criados.length>1){toast(`${criados.length} pedidos ${submeter?(aprov?"submetidos para aprovação":"registados e por agendar"):"guardados como rascunho"}: ${criados.map(c=>c.numero).join(", ")}.`);S.form=null;location.hash=F._ipd?"importar":"pedidos";render();return;}}
     if(submeter)notify(aprov?"submetido":"novo",p,`${p.numero} ${aprov?"aguarda aprovação":"novo pedido por agendar"} · ${TIPO_SHORT[t]}${p.prioridade==="urgente"?" · URGENTE":""} (${destTxt(p)})`,["perfil:logistica",...gestoresDoPedido(p).map(g=>g.utilizadorId).filter(Boolean).map(u=>"u:"+u)]);
-    toast(submeter?(aprov?`Pedido ${p.numero} submetido para aprovação.`:`Pedido ${p.numero} registado e por agendar.`):`Rascunho ${p.numero} guardado.`);S.form=null;location.hash="pedidos";openPed(p.id);
+    toast(submeter?(aprov?`Pedido ${p.numero} submetido para aprovação.`:`Pedido ${p.numero} registado e por agendar.`):`Rascunho ${p.numero} guardado.`);S.form=null;if(F._ipd){location.hash="importar";render();}else{location.hash="pedidos";openPed(p.id);}
   }catch(e){btns.forEach(b=>b.disabled=false);}}
 function anexosHtml(list,editable,target){const up=editable&&AS;
   return `<div class="row">${(list||[]).map((a,i)=>`<span class="chip c-idle"><a href="/_blob/${esc(a.id)}" target="_blank" rel="noopener">${esc(a.nome)}</a>${editable?` <button class="btn sm ghost" data-act="delAnexo" data-a="${target}|${i}" aria-label="Remover anexo">×</button>`:""}</span>`).join("")||(!editable?`<span class="muted">Sem anexos.</span>`:"")}
@@ -2606,7 +2606,7 @@ const A={
     try{await db.doc("cfg/perfis").set(out);toast("Acessos gravados.");}catch(e){toast(errMsg(e),"bad");}},
   permRepor(){S.permF={};PERFIS_CFG.forEach(r=>{S.permF[r]={pag:{...PERM_DEF[r].pag},aco:{...PERM_DEF[r].aco}};});toast("Predefinição reposta. Grave para aplicar.");render();},
   anularForm(){S.modal={t:"anularForm"};render();},
-  doAnularForm(){const id=S.form&&S.form.id;S.form=null;S.modal=null;toast(id?"Edição cancelada.":"Pedido anulado.");if(location.hash!=="#pedidos")location.hash="pedidos";else render();},
+  doAnularForm(){const id=S.form&&S.form.id,ipd=S.form&&S.form._ipd;S.form=null;S.modal=null;toast(id?"Edição cancelada.":"Pedido anulado.");const volta=ipd?"importar":"pedidos";if(location.hash!=="#"+volta)location.hash=volta;else render();},
   tema(){const ord=["auto","light","dark"];const n=ord[(ord.indexOf(temaAtual())+1)%3];try{localStorage.setItem("cpsa_tema",n);}catch(e){}aplicaTema(n);toast("Tema: "+TEMAS[n]);render();},
   sort(a){const[id,k]=a.split("|");const s=S.sort[id];S.sort[id]={k,d:s&&s.k===k&&s.d==="asc"?"desc":"asc"};S.pg[id]=0;render();},
   page(a){const[id,d]=a.split("|");S.pg[id]=Math.max(0,(S.pg[id]||0)+ +d);render();},
