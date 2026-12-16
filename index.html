@@ -356,6 +356,11 @@ h3{font-size:15px;text-transform:none;letter-spacing:-.005em;font-weight:700}
 .tipo{border-radius:12px;padding:14px;background:var(--panel2);border-color:transparent;transition:box-shadow .15s,transform .15s,border-color .15s}
 .tipo:hover{box-shadow:var(--sh-h);transform:translateY(-1px)}
 .tipo.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--panel));box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.form-sec.compact>header{padding:8px 14px 2px}.form-sec.compact>header h3{font-size:14px}
+.form-sec.compact .tipos{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;padding:4px 14px 10px}
+.form-sec.compact .tipo{padding:6px 10px;border-radius:9px;gap:0}.form-sec.compact .tipo small,.form-sec.compact .tipo .k{display:none}.form-sec.compact .tipo b{font-size:12.5px}
+.form-sec.compact>div:not(.tipos){padding:6px 14px 10px;gap:8px}.form-sec.compact .fld>small{display:none}
+.ipd-ban{border:2px solid var(--accent)!important}.ipd-ban table{font-size:13px}
 .line{border-radius:10px}
 .note{border-radius:12px;padding:12px 14px}
 th{text-transform:none;letter-spacing:0;font-size:12px;font-weight:700;background:var(--panel)}
@@ -1256,10 +1261,11 @@ function vNovo(){if(!can.pedido())return denied();if(!S.form)S.form=novoForm();c
   const head=`<div class="phead"><div><h1>${ed?`Editar pedido ${esc(ed.numero)}`:"Novo pedido de transporte"}</h1><p>Escolha o tipo de pedido; o formulário mostra só o que esse pedido precisa. Campos com * são obrigatórios para submeter.</p></div>${ed?`<button class="btn" data-act="cancelForm">Sair sem guardar</button>`:""}</div>
   ${ed&&ed.estado==="Devolvido para correção"?`<div class="note warn"><b>Devolvido para correção:</b> ${esc(ed.motivos?.devolucao||"")}</div>`:""}
   ${!obras.length?`<div class="note warn">Não há obras ativas associadas a si. ${can.obra()?`<a href="#obras" data-act="novaObra">Criar uma obra</a> antes de pedir um transporte.`:"Peça a criação de uma obra."}</div>`:""}`;
-  const tipos=`<section class="form-sec"><header><span class="k">1</span><h3>Tipo de pedido</h3></header><div class="tipos">${TIPOS.filter(t=>t.k!=="cisterna"||can.log()||F.tipo==="cisterna").map((t,i)=>`<button class="tipo ${F.tipo===t.k?"on":""}" data-act="setTipo" data-a="${t.k}" aria-pressed="${F.tipo===t.k}"><span class="k">${i+1}</span><b>${esc(t.n)}</b><small>${esc(t.d)}</small></button>`).join("")}</div></section>`;
+  const cpt=F._ipd?" compact":"";
+  const tipos=`<section class="form-sec${cpt}"><header><span class="k">1</span><h3>Tipo de pedido</h3></header><div class="tipos">${TIPOS.filter(t=>t.k!=="cisterna"||can.log()||F.tipo==="cisterna").map((t,i)=>`<button class="tipo ${F.tipo===t.k?"on":""}" data-act="setTipo" data-a="${t.k}" aria-pressed="${F.tipo===t.k}"><span class="k">${i+1}</span><b>${esc(t.n)}</b><small>${esc(t.d)}</small></button>`).join("")}</div></section>`;
   if(!F.tipo)return head+tipos;
   const urg=F.tipo==="armazem"||F.tipo==="fornecedor";
-  const ident=`<section class="form-sec"><header><span class="k">2</span><h3>${F.tipo==="cisterna"?"Identificação":NOVO_LAY.includes(F.tipo)||F.tipo==="maquina"?"Identificação e responsável":"Obra e identificação"}</h3></header><div>
+  const ident=`<section class="form-sec${cpt}"><header><span class="k">2</span><h3>${F.tipo==="cisterna"?"Identificação":NOVO_LAY.includes(F.tipo)||F.tipo==="maquina"?"Identificação e responsável":"Obra e identificação"}</h3></header><div>
    ${F.tipo==="cisterna"||F.tipo==="maquina"||NOVO_LAY.includes(F.tipo)?"":fld("form.obraId",F.tipo==="cisterna"?"Obra (se aplicável)":"Obra",{type:"select",req:F.tipo!=="cisterna",opts:[["","Selecione a obra"]].concat(obras.map(o=>[o.id,`${o.codigo} · ${o.nome}${o.ativa===false?" (inativa)":""}`]))})}
    <div class="fld"><span>Gestores de logística responsáveis</span><div class="chips-in">${F.logisticaIds.map(id=>`<span class="chip c-info">${esc(nome(id))}<button type="button" class="btn sm ghost" style="padding:0 4px" data-act="logRem" data-a="${esc(id)}" aria-label="Remover ${esc(nome(id))}">×</button></span>`).join("")||'<span class="muted">A definir pela Logística</span>'}</div>
      ${(()=>{const o=optLogistica("").filter(x=>x[0]&&!F.logisticaIds.includes(x[0]));return o.length?`<select data-addlog="1" aria-label="Adicionar gestor de logística"><option value="">+ Adicionar gestor…</option>${o.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join("")}</select>`:"";})()}
@@ -1268,7 +1274,7 @@ function vNovo(){if(!can.pedido())return denied();if(!S.form)S.form=novoForm();c
    <div class="fld"><span>Número</span><div class="pn" style="align-self:flex-start">${esc(ed?.numero||"Atribuído ao guardar")}</div></div>
    <div class="fld"><span>Criado</span><div class="num">${ed?`${fmtDT(ed.criadoEm)} · ${esc(nome(ed.criadoPor))}`:"Automático"}</div></div>
    <div class="fld"><span>Estado</span><div>${chipE(ed?.estado||"Rascunho")}</div></div></div></section>`;
-  return head+tipos+ident+secTipo(F)+(NOVO_LAY.includes(F.tipo)?(F.tipo==="armazem"?secCargaLoc(F,4)+secMat(F,5)+secDescLoc(F,6):secCargaLoc(F,4)+secDescLoc(F,5))+secComb(F):secLocais(F))+secObs(F)+(F.err?`<div class="note bad">${esc(F.err)}</div>`:"")+
+  return head+ipdBanner(F)+tipos+ident+secTipo(F)+(NOVO_LAY.includes(F.tipo)?(F.tipo==="armazem"?secCargaLoc(F,4)+secMat(F,5)+secDescLoc(F,6):secCargaLoc(F,4)+secDescLoc(F,5))+secComb(F):secLocais(F))+secObs(F)+(F.err?`<div class="note bad">${esc(F.err)}</div>`:"")+
    (editaSemSubmeter(ed)?`<div class="row" style="justify-content:flex-end;align-items:center"><small class="muted" style="max-width:52ch">O pedido mantém o estado “${esc(ed.estado)}”${ed.recurso&&(ed.recurso.viaturaId||ed.recurso.transportadoraId)?" e o agendamento":""}. As alterações ficam registadas no histórico.</small><button class="btn bad" data-act="anularForm">Cancelar edição</button><button class="btn pri" data-act="guardarPed" data-a="e">Guardar alterações</button></div>`:
    `<div class="row" style="justify-content:flex-end;align-items:center"><small class="muted" style="max-width:48ch">O pedido entra na lista de pedidos, por agendar. A Logística faz o pré-planeamento, que é aprovado antes de passar a planeamento final.</small><button class="btn bad" data-act="anularForm">${F.id?"Cancelar edição":"Anular pedido"}</button><button class="btn" data-act="guardarPed" data-a="0">Guardar rascunho</button><button class="btn pri" data-act="guardarPed" data-a="1">Submeter pedido</button></div>`);}
 function secCarga(){const mats=S.d.materiais.filter(m=>m.ativo!==false);
@@ -3248,6 +3254,17 @@ it.grupo?`Mesmo frete (${it.grupo}) que outras linhas da importação.`:"",
     ...ms.map(m=>m.obs?(ms.length>1?`${m.material}: ${m.obs}`:m.obs):""),it.alterar?`Altera o pedido de: ${it.alterar}`:"",it.ref?`Origem do pedido: ${it.ref}`:""].filter(Boolean);
   F.instrucoes=[...new Set(ins)].join("\n");F._ipd=it.id;F._auto={c:F.localCarga,d:F.localDescarga};return F;}
 
+/* células de uma linha importada (Data … E-mail de origem): na página Importar e no topo do pedido que se está a validar */
+const IPD_TH=`<th>Data</th><th>Obra/Cliente</th><th>Tipo</th><th>Percurso</th><th>Material e quantidade</th><th>E-mail de origem</th>`;
+function ipdCells(x,o,falta){const ms=x.materiais||[];falta=falta||"";
+    return `<td style="white-space:nowrap">${x.data?fmtD(x.data):"<b style='color:var(--bad)'>Sem dia</b>"}${x.hora?`<br><small>${x.horaAte?"até ":""}${esc(x.hora)}</small>`:""}</td>
+      <td>${o?`<b>${esc(o.codigo)}</b> · ${esc(o.nome)}`:`<span style="${x.tipo==="cisterna"?"":"color:var(--bad)"}">${esc([x.obraNum,x.obra].filter(Boolean).join(" · ")||"—")}</span>`}${x.obra&&o&&normNome(x.obra)!==normNome(o.nome)?`<br><small class="muted">${esc(x.obra)}</small>`:""}</td>
+      <td>${esc(TIPO_SHORT[x.tipo]||x.tipoTxt||"—")}${x.tipoTxt&&TIPO_SHORT[x.tipo]!==x.tipoTxt?`<br><small class="muted">${esc(x.tipoTxt)}</small>`:""}${x.classif?`<br><small class="muted">${esc(x.classif)}</small>`:""}</td>
+      <td>${esc(x.origem||"—")} → ${esc(x.destino||"—")}${x.grupo?`<br><span class="chip c-idle" title="Mesma viatura ou viagem que outras linhas">Frete ${esc(x.grupo)}</span>`:""}</td>
+      <td>${ms.map(m=>`<div>${esc(m.material||"—")}${m.qtdTxt?` · <b>${esc(ipdQtd(m))}</b>`:""}</div>`).join("")}${x.viatura?`<small class="muted">Viatura: ${esc(x.viatura)}</small>`:""}${falta}</td>
+      <td style="max-width:260px"><small>${esc(x.ref||"—")}</small>${x.requisitante?`<br><small class="muted">${esc(x.requisitante)}</small>`:""}${ms.filter(m=>m.obs).map(m=>`<br><small class="muted">${esc(m.obs)}</small>`).join("")}</td>`;}
+function ipdBanner(F){const x=F&&F._ipd?(S.d.importacoes||[]).find(i=>i.id===F._ipd):null;if(!x)return "";
+  return `<section class="form-sec ipd-ban"><header><span class="k">↧</span><h3>Pedido importado <small class="muted">· a validar</small></h3><a class="btn sm ghost" href="#importar" style="margin-left:auto">Voltar à importação</a></header><div style="display:block;padding:0 6px 6px"><div class="tw"><table><thead><tr>${IPD_TH}</tr></thead><tbody><tr>${ipdCells(x,ipdObra(x),"")}</tr></tbody></table></div></div></section>`;}
 function vImportar(){if(!can.log())return denied();const all=S.d.importacoes||[];const tab=S.ipdTab||"pronto";
   const om=new Map();const obraM=it=>{if(!om.has(it.id))om.set(it.id,ipdObra(it));return om.get(it.id);};
   const ab=all.filter(x=>x.estado==="aberto").map(x=>({x,a:IPD.avaliar(x,{obra:obraM,cliente:ipdCliente})}));
@@ -3260,18 +3277,13 @@ function vImportar(){if(!can.log())return denied();const all=S.d.importacoes||[]
     const cand=tab==="alteracao"?ipdCandidatos(x):[];
     const acoes=x.estado==="aberto"?`<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${cand.map(p=>`<button class="btn sm" data-act="ped" data-a="${esc(p.id)}" title="Abrir o pedido existente para o alterar">Ver ${esc(p.numero)}</button>`).join("")}<button class="btn sm pri" data-act="ipdValidar" data-a="${esc(x.id)}">${tab==="alteracao"?"Criar como novo":"Validar"}</button>${tab==="alteracao"?`<button class="btn sm" data-act="ipdTratado" data-a="${esc(x.id)}" title="Já alterou o pedido existente">Já tratado</button>`:""}<button class="btn sm ghost" data-act="ipdDescartar" data-a="${esc(x.id)}">Descartar</button></div>`
       :`<div style="text-align:right"><span class="chip ${x.estado==="tratado"?"c-ok":"c-idle"}">${x.estado==="tratado"?"Tratado":"Descartado"}</span>${(x.pedidos||[]).map(p=>` <button class="btn sm ghost" data-act="ped" data-a="${esc(p.id)}">${esc(p.numero)}</button>`).join("")}${x.motivo?`<div><small class="muted">${esc(x.motivo)}</small></div>`:""}<div><button class="btn sm ghost" data-act="ipdReabrir" data-a="${esc(x.id)}">Reabrir</button></div></div>`;
-    return `<tr><td style="white-space:nowrap">${x.data?fmtD(x.data):"<b style='color:var(--bad)'>Sem dia</b>"}${x.hora?`<br><small>${x.horaAte?"até ":""}${esc(x.hora)}</small>`:""}</td>
-      <td>${o?`<b>${esc(o.codigo)}</b> · ${esc(o.nome)}`:`<span style="${x.tipo==="cisterna"?"":"color:var(--bad)"}">${esc([x.obraNum,x.obra].filter(Boolean).join(" · ")||"—")}</span>`}${x.obra&&o&&normNome(x.obra)!==normNome(o.nome)?`<br><small class="muted">${esc(x.obra)}</small>`:""}</td>
-      <td>${esc(TIPO_SHORT[x.tipo]||x.tipoTxt||"—")}${x.tipoTxt&&TIPO_SHORT[x.tipo]!==x.tipoTxt?`<br><small class="muted">${esc(x.tipoTxt)}</small>`:""}${x.classif?`<br><small class="muted">${esc(x.classif)}</small>`:""}</td>
-      <td>${esc(x.origem||"—")} → ${esc(x.destino||"—")}${x.grupo?`<br><span class="chip c-idle" title="Mesma viatura ou viagem que outras linhas">Frete ${esc(x.grupo)}</span>`:""}</td>
-      <td>${ms.map(m=>`<div>${esc(m.material||"—")}${m.qtdTxt?` · <b>${esc(ipdQtd(m))}</b>`:""}</div>`).join("")}${x.viatura?`<small class="muted">Viatura: ${esc(x.viatura)}</small>`:""}${falta}</td>
-      <td style="max-width:260px"><small>${esc(x.ref||"—")}</small>${x.requisitante?`<br><small class="muted">${esc(x.requisitante)}</small>`:""}${ms.filter(m=>m.obs).map(m=>`<br><small class="muted">${esc(m.obs)}</small>`).join("")}</td>
+    return `<tr>${ipdCells(x,o,falta)}
       <td>${acoes}</td></tr>`;};
   return `<div class="phead"><div><h1>Importar pedidos</h1><p>Carregue a tabela de necessidades de transporte exportada do Copilot. Cada linha fica pré-preenchida e só passa a pedido depois de validada.</p></div>
     <div class="row">${all.length?`<button class="btn bad" data-act="ipdLimpar" title="Apagar as linhas importadas (os pedidos já criados não são afetados)">Limpar dados</button>`:""}<button class="btn" data-act="ipdColar">Colar tabela</button><label class="btn pri" for="up_ipd">Carregar Excel<input id="up_ipd" type="file" accept=".xlsx,.xls,.xlsm" data-ipd="1" hidden></label></div></div>
     <div class="tabs">${IPD_LISTAS.map(([k,l])=>`<button class="${tab===k?"on":""}" data-act="ipdTab" data-a="${k}">${l} (${L[k].length})</button>`).join("")}</div>
     <p class="muted">${esc(info[2])}</p>
-    ${rs.length?`<div class="tw"><table><thead><tr><th>Data</th><th>Obra/Cliente</th><th>Tipo</th><th>Percurso</th><th>Material e quantidade</th><th>E-mail de origem</th><th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`
+    ${rs.length?`<div class="tw"><table><thead><tr>${IPD_TH}<th></th></tr></thead><tbody>${rs.map(row).join("")}</tbody></table></div>`
       :`<div class="empty">${all.length?"Nada nesta lista.":"Ainda não importou nenhuma tabela. Use <b>Carregar Excel</b> ou <b>Colar tabela</b>."}</div>`}`;}
 function ipdModal(m,wrap){
   if(m.t==="ipdColar")return wrap(`<h2>Colar tabela</h2>`,`<p class="muted" style="margin-top:0">Copie a tabela do Copilot (incluindo a linha dos títulos: ID, Data, Hora, Nº Obra…) e cole aqui.</p>${fld("modal.f.txt","Tabela",{type:"textarea",rows:14})}`,
