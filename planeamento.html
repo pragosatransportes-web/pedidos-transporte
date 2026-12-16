@@ -739,6 +739,9 @@ function syncApply(snap){
   if(snap.metadata&&snap.metadata.hasPendingWrites) return;
   if(SYNC.timer||SYNC.busy) return;            // alterações locais por gravar: esperar pela próxima entrega
   const m={}; snap.docs.forEach(d=>{ m[d.id]=d.data(); });
+  /* equipamentos acrescentados na plataforma (sl/catextra) entram no catálogo */
+  {const v=m.catextra&&Array.isArray(m.catextra.v)?m.catextra.v:[];const j=JSON.stringify(v);
+   if(SYNC.last.catextra!==j){SYNC.last.catextra=j;for(let i=CATALOGO.length-1;i>=0;i--)if(CATALOGO[i]._x)CATALOGO.splice(i,1);v.forEach(e=>{if(!CATALOGO.some(x=>x.num===e.num))CATALOGO.push(Object.assign({},e,{_x:true}));});if(SYNC.ready)try{renderAll();}catch(_){}}}
   if(!m.config){ SYNC.ready=true; setSync(SYNC.ro?'Só consulta':'Partilhado','p-ok'); return; }
   const n=m.config.fretesChunks||1, ids=['config','specs','req','eqloc'];
   for(let i=0;i<n;i++) ids.push('fretes'+i);
@@ -768,6 +771,7 @@ function syncApply(snap){
 /* ================= SPEC RESOLUTION ================= */
 function specOf(eq){
   if(ST.specs[eq.num]) return ST.specs[eq.num];
+  if(eq.spec) return eq.spec;
   let base = Object.assign({}, CLASS_SPECS[eq.classe]||CLASS_SPECS['Outra máquina']);
   // tonnage midpoint refines weight for classes that carry it
   if(eq.tmin&&eq.tmax) base.peso = Math.round((eq.tmin+eq.tmax)/2*1000);

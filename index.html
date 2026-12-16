@@ -612,11 +612,13 @@ function buildPS(){const sl=Object.fromEntries(S.d.sl.map(d=>[d.id,d]));const c=
     velLimite:g("velLimite")??80,velReducao:g("velReducao")??40,condMaxDia:g("condMaxDia")??9,pausaApos:g("pausaApos")??4.5,pausaDur:g("pausaDur")??0.75,tManobra:g("tManobra")??2,groups:g("groups")||[],
     specs:(sl.specs&&sl.specs.v)||{},eqLoc:(sl.eqloc&&sl.eqloc.v)||{},req:(sl.req&&Array.isArray(sl.req.v))?sl.req.v:[],fretes:fr};}
 function viaturasAll(){return S.d.viaturas.concat(PS.pm.map(p=>({id:"pm:"+p.id,ident:`${p.id} · Porta-máquinas`,matricula:p.trator||"",equipamentoId:"porta-maquinas",disponibilidade:"disponivel",motorista:p.mot||"",obs:p.desc||"",ativo:true,virtual:true,pm:p})));}
-const CAT=()=>window.CATALOGO||[];
-let _cb=null;function maqBy(n){if(!_cb){_cb={};CAT().forEach(e=>_cb[e.num]=e);}return _cb[n];}
+/* catálogo = lista base (catalogo.js) + equipamentos acrescentados na app (sl/catextra, partilhado com o planeador) */
+let _cx=null,_cAll=[];const _CX0=[];const catExtra=()=>{const d=(S.d.sl||[]).find(x=>x.id==="catextra");return d&&Array.isArray(d.v)?d.v:_CX0;};
+const CAT=()=>{const v=catExtra();if(v!==_cx){_cx=v;_cAll=(window.CATALOGO||[]).concat(v.map(e=>({...e,_x:true})));_cb=null;_mc=null;}return _cAll;};
+let _cb=null;function maqBy(n){CAT();if(!_cb){_cb={};CAT().forEach(e=>_cb[e.num]=e);}return _cb[n];}
 function maqLabel(e){return e?`#${e.num} · ${e.marca} ${e.modelo}`.trim():"—";}
-let _mc=null;function maqClasses(){if(!_mc)_mc=[...new Set(CAT().map(e=>e.classe))].sort((a,b)=>a.localeCompare(b,"pt"));return _mc;}
-function specOf(e){if(PS.specs[e.num])return PS.specs[e.num];const R=window.PMR;let b={...(R.CLASS_SPECS[e.classe]||R.CLASS_SPECS["Outra máquina"])};if(e.tmin&&e.tmax)b.peso=Math.round((e.tmin+e.tmax)/2*1000);
+let _mc=null;function maqClasses(){CAT();if(!_mc)_mc=[...new Set(CAT().map(e=>e.classe))].sort((a,b)=>a.localeCompare(b,"pt"));return _mc;}
+function specOf(e){if(PS.specs[e.num])return PS.specs[e.num];if(e.spec)return e.spec;const R=window.PMR;let b={...(R.CLASS_SPECS[e.classe]||R.CLASS_SPECS["Outra máquina"])};if(e.tmin&&e.tmax)b.peso=Math.round((e.tmin+e.tmax)/2*1000);
   const k=e.marca+" "+e.modelo+" "+e.desc;for(const[rx,ov]of R.MODEL_OVERRIDES)if(rx.test(k))Object.assign(b,ov);b.est=true;return b;}
 function legalAt(d){const g=PS.legal,dia=String(d||todayKey()).slice(0,10);if(dia>=PMR.DL195_DATA&&g.alt_normal<PMR.DL195_ALT)return{...g,alt_normal:PMR.DL195_ALT};return g;}
 function cargaMaq(nums){let peso=0,c=0,l=0,a=0,est=false;const items=[];nums.forEach(n=>{const e=maqBy(n);if(!e)return;const s=specOf(e);peso+=s.peso;c+=s.c;l=Math.max(l,s.l);a=Math.max(a,s.a);if(s.est)est=true;items.push({e,s});});
@@ -2187,10 +2189,10 @@ function vCatalogo(){const f=S.f.cat;const ad=can.admin(),lg=can.log();const tab
    <div class="grid g3">${cats(true).map(c=>`<div class="panel"><div class="ph"><h3>${esc(c.nome)}</h3>${c.ativo===false?'<span class="chip c-idle">Inativa</span>':""}</div><div class="tl">${eqs(c.id,true).map(e=>`<div style="grid-template-columns:1fr auto"><span>${ad?`<button class="btn sm ghost" style="padding:0;font-weight:600" data-act="equip" data-a="${e.id}" data-del="equipamentos|${e.id}">${esc(e.nome)}</button>`:`<b>${esc(e.nome)}</b>`}${e.ativo===false?' <span class="chip c-idle">Inativo</span>':""}${(e.variantes||[]).length?`<br><small>${e.variantes.map(esc).join(" · ")}</small>`:""}</span><span>${e.recolha?'<span class="chip c-info">Recolha</span>':""}</span></div>`).join("")||'<div class="muted">Sem equipamentos.</div>'}</div></div>`).join("")}</div>
    <div class="def">Esta hierarquia é a 1.ª questão do pedido “Atribuir viatura”. “Recolha” marca os equipamentos que aparecem em “Recolher material”. As variantes escolhem-se depois do equipamento.</div>`;}
   else if(f.tab==="maquinas"){const q=f.q.trim().toLowerCase();const ms=CAT().filter(e=>(!f.cls||e.classe===f.cls)&&(!q||(e.num+" "+e.marca+" "+e.modelo+" "+e.desc).toLowerCase().qInc(q))).map(e=>({...e,id:e.num,s:specOf(e)}));
-   body=`<div class="filters">${fld("f.cat.q","Pesquisar",{live:true,ph:"nº, marca, modelo, matrícula"})}${fld("f.cat.cls","Classe",{type:"select",opts:[["","Todas"]].concat(maqClasses().map(c=>[c,c]))})}${lg?`<a class="btn" href="#planeamento" style="align-self:flex-end">Corrigir pesos e dimensões no planeador</a>`:""}</div>
-    ${tbl("cmaq",[{k:"num",l:"Nº",v:e=>`<span class="pn">${esc(e.num)}</span>`},{k:"marca",l:"Marca"},{k:"modelo",l:"Modelo"},{k:"classe",l:"Classe"},{k:"peso",l:"Peso",cls:"r",v:e=>`<span class="num">${tn(e.s.peso)} t</span>`,s:e=>e.s.peso},{k:"dim",l:"C × L × A",cls:"r",nosort:true,v:e=>`<span class="num">${e.s.c} × ${e.s.l} × ${e.s.a} m</span>`},
-     {k:"est",l:"Valores",v:e=>e.s.est?'<span class="chip c-idle">Estimados pela classe</span>':'<span class="chip c-ok">Confirmados</span>',s:e=>e.s.est?1:0},{k:"loc",l:"Última localização",nosort:true,v:e=>esc(PS.eqLoc[e.num]?.loc||"—")}],ms,{k:"marca",size:50})}
-    <div class="def">${CAT().length} equipamentos, a mesma lista do planeador. Os pesos e dimensões corrigidos no planeador aplicam-se aqui e nos pedidos “Entregar máquina”.</div>`;}
+   body=`<div class="filters">${fld("f.cat.q","Pesquisar",{live:true,ph:"nº, marca, modelo, matrícula"})}${fld("f.cat.cls","Classe",{type:"select",opts:[["","Todas"]].concat(maqClasses().map(c=>[c,c]))})}${lg?`<a class="btn" href="#planeamento" style="align-self:flex-end">Corrigir pesos e dimensões no planeador</a><button class="btn pri" style="align-self:flex-end" data-act="maqNovo" data-a="">+ Novo equipamento</button>`:""}</div>
+    ${tbl("cmaq",[{k:"num",l:"Nº",v:e=>`<span class="pn">${esc(e.num)}</span>${e._x?' <span class="chip c-info" title="Acrescentado na app">Novo</span>':""}`},{k:"marca",l:"Marca"},{k:"modelo",l:"Modelo"},{k:"classe",l:"Classe"},{k:"peso",l:"Peso",cls:"r",v:e=>`<span class="num">${tn(e.s.peso)} t</span>`,s:e=>e.s.peso},{k:"dim",l:"C × L × A",cls:"r",nosort:true,v:e=>`<span class="num">${e.s.c} × ${e.s.l} × ${e.s.a} m</span>`},
+     {k:"est",l:"Valores",v:e=>e.s.est?'<span class="chip c-idle">Estimados pela classe</span>':'<span class="chip c-ok">Confirmados</span>',s:e=>e.s.est?1:0},{k:"loc",l:"Última localização",nosort:true,v:e=>esc(PS.eqLoc[e.num]?.loc||"—")}],ms,{k:"marca",size:50,row:lg?"maqNovo":null})}
+    <div class="def">${CAT().length} equipamentos (${catExtra().length} acrescentados na app), a mesma lista do planeador. Clique num equipamento marcado “Novo” para o editar. Os pesos e dimensões corrigidos no planeador aplicam-se aqui e nos pedidos “Entregar máquina”.</div>`;}
   else if(f.tab==="fornecedores"){body=`${lg?`<div class="row" style="justify-content:flex-end"><button class="btn pri" data-act="fornecedor" data-a="">+ Novo fornecedor</button></div>`:""}
    ${S.d.fornecedores.length?tbl("forn",[{k:"nome",l:"Fornecedor",v:x=>`<b>${esc(x.nome)}</b>${x.ativo===false?' <span class="chip c-idle">Inativo</span>':""}`},{k:"contacto",l:"Contacto"},{k:"morada",l:"Morada de recolha"},{k:"n",l:"Pedidos",cls:"r",v:x=>`<span class="num">${S.d.pedidos.filter(p=>p.fornecedorId===x.id).length}</span>`}],S.d.fornecedores,{row:lg?"fornecedor":null,k:"nome"})
    :`<div class="empty"><b>Ainda não há fornecedores registados.</b><br>Os fornecedores registados aparecem no pedido “Entregar material de fornecedor externo”. Até lá, o gestor de obra escreve o nome do fornecedor.</div>`}`;}
@@ -2307,6 +2309,14 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
   if(m.t==="combinar")return combModalHtml(m,wrap);
   if(m.t==="obrasDup")return obrasDupHtml(m,wrap);
   if(m.t==="ipdColar"||m.t==="ipdDesc"||m.t==="ipdLimpar")return ipdModal(m,wrap);
+  if(m.t==="maqNovo"){const f=m.f,R=window.PMR||{CLASS_SPECS:{}};const cls=maqClasses();const b=f.classe&&f.classe!=="__nova"?R.CLASS_SPECS[f.classe]||R.CLASS_SPECS["Outra máquina"]:null;const ph=k=>b&&b[k]!=null?String(k==="peso"?b[k]/1000:b[k]):"";
+    return wrap(`<h2>${m.num?"Editar equipamento "+esc(m.num):"Novo equipamento"}</h2>`,`<div class="grid g2">${fld("modal.f.num","Nº do equipamento",{req:true,ph:"Ex.: 6812"})}${fld("modal.f.matricula","Matrícula",{ph:"Opcional"})}
+      ${fld("modal.f.marca","Marca",{req:true})}${fld("modal.f.modelo","Modelo",{req:true})}
+      ${fld("modal.f.classe","Classe",{type:"select",req:true,opts:[["","Selecione"]].concat(cls.map(c=>[c,c]),[["__nova","Outra classe (escrever)"]])})}${f.classe==="__nova"?fld("modal.f.classeNova","Nova classe",{req:true}):"<div></div>"}
+      ${fld("modal.f.peso","Peso (t)",{type:"number",step:"any",min:0,ph:ph("peso")})}${fld("modal.f.c","Comprimento (m)",{type:"number",step:"any",min:0,ph:ph("c")})}
+      ${fld("modal.f.l","Largura (m)",{type:"number",step:"any",min:0,ph:ph("l")})}${fld("modal.f.a","Altura (m)",{type:"number",step:"any",min:0,ph:ph("a")})}</div>
+      <p class="muted" style="margin-bottom:0">Campos de peso e dimensões vazios ficam com os valores estimados pela classe (em cinzento). O equipamento passa a aparecer na lista, no pedido “Entregar máquina” e no planeador.</p>${m.err?`<div class="err">${esc(m.err)}</div>`:""}`,
+      `${m.num?`<button class="btn bad" data-act="maqDel" style="margin-right:auto">${m.conf?"Confirmar: eliminar":"Eliminar"}</button>`:""}<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="maqGuardar">Guardar</button>`);}
   if(m.t==="impProg"&&S.impProg)return impProgHtml(wrap);
   if(m.t==="enc")return encFormHtml(m,wrap);
   if(m.t==="encDup")return encDupHtml(wrap);
@@ -3270,6 +3280,18 @@ function ipdModal(m,wrap){
       `<button class="btn" data-act="close">Cancelar</button><button class="btn bad" data-act="ipdLimparOk">Limpar</button>`,true);}
   return null;}
 Object.assign(A,{
+  maqNovo(num){const e=num?CAT().find(x=>x.num===num):null;if(e&&!e._x){toast("Este equipamento vem da lista base. Pesos e dimensões corrigem-se no planeador.");return;}
+    const s=e&&e.spec;S.modal={t:"maqNovo",num:e?e.num:"",f:e?{num:e.num,marca:e.marca||"",modelo:e.modelo||"",classe:e.classe||"",classeNova:"",matricula:e.matricula||"",peso:s&&s.peso!=null?String(s.peso/1000):"",c:s?String(s.c??""):"",l:s?String(s.l??""):"",a:s?String(s.a??""):""}:{num:"",marca:"",modelo:"",classe:"",classeNova:"",matricula:"",peso:"",c:"",l:"",a:""}};render();},
+  async maqGuardar(){const m=S.modal;if(!m)return;const f=m.f;m.err="";const num=String(f.num||"").trim(),marca=String(f.marca||"").trim(),modelo=String(f.modelo||"").trim(),classe=f.classe==="__nova"?String(f.classeNova||"").trim():f.classe;
+    if(!num||!marca||!modelo||!classe){m.err="Preencha o nº, a marca, o modelo e a classe.";return render();}
+    if(CAT().some(x=>x.num===num&&!(x._x&&x.num===m.num))){m.err=`Já existe um equipamento com o nº ${num}.`;return render();}
+    const R=window.PMR||{CLASS_SPECS:{}};const b={...(R.CLASS_SPECS[classe]||R.CLASS_SPECS["Outra máquina"]||{})};delete b.est;const vals={peso:numOr(f.peso),c:numOr(f.c),l:numOr(f.l),a:numOr(f.a)};
+    const algum=Object.values(vals).some(v=>v!=null);const spec=algum?{...b,peso:vals.peso!=null?Math.round(vals.peso*1000):b.peso,c:vals.c??b.c,l:vals.l??b.l,a:vals.a??b.a}:null;
+    const mat=String(f.matricula||"").trim();const e={num,marca,modelo,tipo:classe,classe,desc:`${marca} ${modelo}${mat?` (${mat})`:""}`,matricula:mat,spec,criadoPor:S.me.id,criadoEm:nowISO()};
+    const lista=catExtra().filter(x=>x.num!==(m.num||num)).concat([e]);
+    try{await W(()=>db.doc("sl/catextra").set({v:lista}),m.num?"Equipamento atualizado.":`Equipamento ${num} acrescentado.`);S.modal=null;render();}catch(_){}},
+  async maqDel(){const m=S.modal;if(!m||!m.num)return;if(!m.conf){m.conf=true;return render();}
+    try{await W(()=>db.doc("sl/catextra").set({v:catExtra().filter(x=>x.num!==m.num)}),`Equipamento ${m.num} eliminado.`);S.modal=null;render();}catch(_){}},
   ipdLimpar(){S.modal={t:"ipdLimpar",f:{ambito:"abertos"}};render();},
   async ipdLimparOk(){const m=S.modal;if(!m||S.ipdBusy)return;const tudo=m.f.ambito==="tudo";
     const ids=(S.d.importacoes||[]).filter(x=>tudo||x.estado==="aberto").map(x=>x.id);
