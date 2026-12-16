@@ -345,6 +345,8 @@ h3{font-size:15px;text-transform:none;letter-spacing:-.005em;font-weight:700}
 .filters{border-radius:var(--r);background:var(--panel);border-color:transparent;box-shadow:var(--sh);padding:12px 14px;gap:10px}
 .fld>span{font-weight:600;font-size:12.5px}
 .fld input,.fld select,.fld textarea{border-radius:10px;padding:9px 11px;background:var(--panel2);transition:border-color .15s,box-shadow .15s}
+.fld.fld-dest{border:2px solid var(--accent);border-radius:12px;padding:8px 10px;background:color-mix(in srgb,var(--accent) 10%,transparent);max-width:none}
+.fld.fld-dest>span{color:var(--accent)}
 .fld input:focus,.fld select:focus,.fld textarea:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 3px color-mix(in srgb,var(--focus) 18%,transparent);background:var(--panel)}
 .form-sec>header{border-radius:var(--r) var(--r) 0 0;background:transparent;padding:14px 18px 6px;border-bottom:0}
 .form-sec>header .k{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink);font-family:var(--f-body);font-weight:800;font-size:12px}
@@ -1305,17 +1307,23 @@ const obraCoordTxt=o=>o?(o.localizacao||(o.lat!=null?`${o.lat}, ${o.lon}`:"")):"
 const optObraLoc=()=>[["","Selecione a obra"]].concat(S.d.obras.filter(o=>o.ativa!==false&&obraVisivel(o)).sort((a,b)=>String(a.codigo).localeCompare(b.codigo,"pt",{numeric:true})).map(o=>[o.id,`${o.codigo} · ${o.nome}${o.lat==null?" (sem coordenadas)":""}`]),[["__outro","Outro local (fora da lista de obras)"]]);
 function obraLocSet(F,qual,id){const o=M.obra[id];const kL=qual==="c"?"localCarga":"localDescarga",kC=qual==="c"?"coordCarga":"coordDescarga";if(o){F[kL]=`${o.codigo} · ${o.nome}`;F[kC]=obraCoordTxt(o);}else if(id==="__outro"){if(F[kL]&&/^\S+ · /.test(F[kL])&&S.d.obras.some(x=>`${x.codigo} · ${x.nome}`===F[kL])){F[kL]="";F[kC]="";}}
   if(qual==="d")F.obraId=o?o.id:(F.obraCarga&&M.obra[F.obraCarga]?F.obraCarga:"");else if(!F.obraDesc||F.obraDesc==="__outro")F.obraId=o?o.id:"";_rm.key="";}
+/* massas com período: os tempos de carga e descarga ficam incluídos no período (a zero e bloqueados); ao voltar a "1 carga" repõem-se */
+function massasTempos(F){if(F.tipo!=="massas")return false;const per=!!F.mDur&&F.mDur!=="carga";
+  if(per){if(!F._tcBak)F._tcBak={c:F.tCarga,d:F.tDescarga};F.tCarga="0";F.tDescarga="0";}
+  else if(F._tcBak){const b=F._tcBak,ok=v=>v!==""&&v!=null&&String(v)!=="0";F.tCarga=ok(b.c)?b.c:String(CFG().tCargaMin??30);F.tDescarga=ok(b.d)?b.d:String(CFG().tDescargaMin??30);F._tcBak=null;}
+  return per;}
+function tempoFld(path,label,F){return massasTempos(F)?`<label class="fld"><span>${esc(label)}</span><input type="text" value="" placeholder="—" disabled aria-label="${esc(label)}: incluído no período"><small>Incluído no período da viatura.</small></label>`:fld(path,label,{type:"number",min:0,rc:true});}
 function secCargaLoc(F,n){const t=F.tipo,o=F.obraCarga;
   return `<section class="form-sec"><header><span class="k">${n}</span><h3>Local de carga</h3></header><div>
    ${fld("form.obraCarga",t==="armazem"?"Obra de origem":t==="recolha"?"Obra onde se recolhe":t==="massas"?(F.mOp==="fresagem"?"Carga (obra a fresar)":"Central de carga"):"Obra de carga",{type:"select",req:t!=="fornecedor",opts:t==="massas"&&F.mOp!=="fresagem"?optCentrais():optObraLoc(),hint:t==="armazem"?"Por defeito 401 · Tojal (armazém). Pode escolher outra obra.":t==="fornecedor"?"Se o fornecedor não estiver na lista de obras, escolha “Outro local”.":"O local e as coordenadas vêm da obra."})}
    ${o==="__outro"||t==="fornecedor"&&!o?fld("form.localCarga",t==="fornecedor"?"Morada de recolha no fornecedor":"Local de carga",{req:true,list:"dl_hist"})+fld("form.coordCarga","Coordenadas da carga",{ph:"Opcional · ex.: 39.618, -8.837",rc:true}):`<div class="fld"><span>Local</span><div>${esc(F.localCarga||"—")}<br><small class="muted">${esc(F.coordCarga||"sem coordenadas")}</small></div></div>`}
-   ${fld("form.tCarga","Tempo de carga (min)",{type:"number",min:0,rc:true})}</div></section>`;}
+   ${tempoFld("form.tCarga","Tempo de carga (min)",F)}</div></section>`;}
 function secDescLoc(F,n){const o=F.obraDesc;
   return `<section class="form-sec"><header><span class="k">${n}</span><h3>Local de descarga</h3></header><div>
    ${fld("form.obraDesc","Obra de descarga",{type:"select",req:F.tipo!=="recolha",opts:optObraLoc(),hint:"Identificação da obra onde se descarrega. O local e as coordenadas vêm da obra."})}
    ${o==="__outro"||F.tipo==="recolha"&&!o?fld("form.localDescarga","Local de descarga",{req:true,list:"dl_hist"})+fld("form.coordDescarga","Coordenadas da descarga",{ph:"Opcional · ex.: 39.618, -8.837",rc:true}):`<div class="fld"><span>Local</span><div>${esc(F.localDescarga||"—")}<br><small class="muted">${esc(F.coordDescarga||"sem coordenadas")}</small></div></div>`}
-   ${fld("form.tDescarga","Tempo de descarga (min)",{type:"number",min:0,rc:true})}${dtFlds("pretendidaEm",{armazem:"Entregar em",fornecedor:"Entregar em",recolha:"Recolher em",massas:"Em obra às"}[F.tipo]||"Data",true)}
-   ${F.tipo==="massas"?`${fld("form.mDur","Duração na obra",{type:"select",opts:MASSAS_DUR,hint:F.mDur&&F.mDur!=="carga"?"A viatura fica reservada à obra desde a hora em obra até ao fim do período. Sem hora, conta a partir das "+massasPerDef(F.mDur)[2]+".":"A hora é a hora a que o carro tem de estar em obra. Ao atribuir a viatura, a app calcula a hora de saída."})}`:""}
+   ${tempoFld("form.tDescarga","Tempo de descarga (min)",F)}${dtFlds("pretendidaEm",{armazem:"Entregar em",fornecedor:"Entregar em",recolha:"Recolher em",massas:"Em obra às"}[F.tipo]||"Data",true)}
+   ${F.tipo==="massas"?`${fld("form.mDur","Duração na obra",{type:"select",cls:"fld-dest",opts:MASSAS_DUR,hint:F.mDur&&F.mDur!=="carga"?"A viatura fica reservada à obra desde a hora em obra até ao fim do período. Sem hora, conta a partir das "+massasPerDef(F.mDur)[2]+".":"A hora é a hora a que o carro tem de estar em obra. Ao atribuir a viatura, a app calcula a hora de saída."})}`:""}
    ${rotaHtml(F,{semTempos:true})}</div></section><datalist id="dl_hist">${[...new Set(S.d.pedidos.flatMap(p=>[p.localCarga,p.localDescarga]).map(x=>String(x||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt")).slice(0,800).map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`;}
 const COMB_T=["armazem","fornecedor"];
 function boxFld(p){const bx=CFG().boxes||[];return bx.length?fld(p,"Box de carga",{type:"select",req:true,opts:[["","Selecione"]].concat(bx.map(b=>[b,b]))}):fld(p,"Box de carga",{req:true,ph:"Ex.: Box 3"});}
@@ -1429,7 +1437,7 @@ async function guardarPed(submeter,opt={}){const F=S.form;F.err="";const t=F.tip
   if(!F.obraId&&t!=="cisterna"&&t!=="maquina"){F.err=NOVO_LAY.includes(t)?"Selecione a obra de carga ou a obra de descarga.":"Selecione a obra.";return render();}
   const carga={descricao:String((t==="cisterna"&&F.cMat==="__outro"?(F.cMatOutro||F.cDesc):F.cDesc)||"").trim(),materialId:F.cMat&&F.cMat!=="__outro"?F.cMat:null,c:numOr(F.cC),l:numOr(F.cL),a:numOr(F.cA),peso:numOr(F.cPeso),volumes:numOr(F.cVol)};
   const forn=F.fornecedorId&&F.fornecedorId!=="__outro"?M.forn[F.fornecedorId]:null;const fornNome=forn?forn.nome:String(F.fornecedorNome||"").trim();
-  dtSync(F);const pi=fromInput(F.periodoInicio),pf=fromInput(F.periodoFim);
+  dtSync(F);massasTempos(F);const pi=fromInput(F.periodoInicio),pf=fromInput(F.periodoFim);
   if(t==="viatura"&&pi&&pf&&pf<=pi){F.err="O fim do período tem de ser depois do início.";return render();}
   if(submeter){const miss=[];const need=(c,l)=>{if(!c)miss.push(l);};
     if(t==="viatura"){need(F.categoriaId,"tipo de viatura");need(F.equipamentoId,"viatura");if((M.eq[F.equipamentoId]?.variantes||[]).length)need(F.variante,"variante");need(pi,"início do período");need(pf,"fim do período");}
