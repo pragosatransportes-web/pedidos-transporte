@@ -362,7 +362,7 @@ h3{font-size:15px;text-transform:none;letter-spacing:-.005em;font-weight:700}
 .form-sec.compact .tipos{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;padding:4px 14px 10px}
 .form-sec.compact .tipo{padding:6px 10px;border-radius:9px;gap:0}.form-sec.compact .tipo small,.form-sec.compact .tipo .k{display:none}.form-sec.compact .tipo b{font-size:12.5px}
 .form-sec.compact>div:not(.tipos){padding:6px 14px 10px;gap:8px}.form-sec.compact .fld>small{display:none}
-.ipd-ban{border:2px solid var(--accent)!important}.ipd-ban table{font-size:13px}
+.ipd-ban{border:2px solid var(--accent)!important;position:sticky;top:76px;z-index:4;background:var(--panel);box-shadow:0 6px 18px rgba(0,0,0,.18)!important}.ipd-ban>header{padding:6px 14px 0!important}.ipd-ban table{font-size:13px}
 .line{border-radius:10px}
 .note{border-radius:12px;padding:12px 14px}
 th{text-transform:none;letter-spacing:0;font-size:12px;font-weight:700;background:var(--panel)}
@@ -1263,9 +1263,9 @@ function vNovo(){if(!can.pedido())return denied();if(!S.form)S.form=novoForm();c
   const head=`<div class="phead"><div><h1>${ed?`Editar pedido ${esc(ed.numero)}`:"Novo pedido de transporte"}</h1><p>Escolha o tipo de pedido; o formulário mostra só o que esse pedido precisa. Campos com * são obrigatórios para submeter.</p></div>${ed?`<button class="btn" data-act="cancelForm">Sair sem guardar</button>`:""}</div>
   ${ed&&ed.estado==="Devolvido para correção"?`<div class="note warn"><b>Devolvido para correção:</b> ${esc(ed.motivos?.devolucao||"")}</div>`:""}
   ${!obras.length?`<div class="note warn">Não há obras ativas associadas a si. ${can.obra()?`<a href="#obras" data-act="novaObra">Criar uma obra</a> antes de pedir um transporte.`:"Peça a criação de uma obra."}</div>`:""}`;
-  const cpt=F.tipo?" compact":"";
+  const cpt=" compact";
   const tipos=`<section class="form-sec${cpt}"><header><span class="k">1</span><h3>Tipo de pedido</h3></header><div class="tipos">${TIPOS.filter(t=>t.k!=="cisterna"||can.log()||F.tipo==="cisterna").map((t,i)=>`<button class="tipo ${F.tipo===t.k?"on":""}" data-act="setTipo" data-a="${t.k}" aria-pressed="${F.tipo===t.k}"><span class="k">${i+1}</span><b>${esc(t.n)}</b><small>${esc(t.d)}</small></button>`).join("")}</div></section>`;
-  if(!F.tipo)return head+tipos;
+  if(!F.tipo)return (head+tipos).replace(/class="form-sec(?=[ "])/g,'class="form-sec cpt');
   const urg=F.tipo==="armazem"||F.tipo==="fornecedor";
   const ident=`<section class="form-sec${cpt}"><header><span class="k">2</span><h3>${F.tipo==="cisterna"?"Identificação":NOVO_LAY.includes(F.tipo)||F.tipo==="maquina"?"Identificação e responsável":"Obra e identificação"}</h3></header><div>
    ${F.tipo==="cisterna"||F.tipo==="maquina"||NOVO_LAY.includes(F.tipo)?"":fld("form.obraId",F.tipo==="cisterna"?"Obra (se aplicável)":"Obra",{type:"select",req:F.tipo!=="cisterna",opts:[["","Selecione a obra"]].concat(obras.map(o=>[o.id,`${o.codigo} · ${o.nome}${o.ativa===false?" (inativa)":""}`]))})}
