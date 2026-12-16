@@ -366,6 +366,7 @@ h3{font-size:15px;text-transform:none;letter-spacing:-.005em;font-weight:700}
 .form-sec.compact .tipos{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;padding:4px 14px 10px}
 .form-sec.compact .tipo{padding:6px 10px;border-radius:9px;gap:0}.form-sec.compact .tipo small,.form-sec.compact .tipo .k{display:none}.form-sec.compact .tipo b{font-size:12.5px}
 .form-sec.compact>div:not(.tipos){padding:6px 14px 10px;gap:8px}.form-sec.compact .fld>small{display:none}
+.loc-c{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ipd-ban{border:2px solid var(--accent)!important;position:sticky;top:76px;z-index:4;background:var(--panel);box-shadow:0 6px 18px rgba(0,0,0,.18)!important}.ipd-ban>header{padding:6px 14px 0!important}.ipd-ban table{font-size:13px}
 .line{border-radius:10px}
 .note{border-radius:12px;padding:12px 14px}
@@ -1210,7 +1211,17 @@ function pedFilt(){const f=S.f.ped,q=f.q.trim().toLowerCase();let ps=scope();
     &&inRange(p.criadoEm,f.cDe,f.cAte)&&inRange(p.previstoInicio,f.pDe,f.pAte)&&inRange(p.inicioEfetivo,f.eDe,f.eAte)&&(!f.atraso||emAtraso(p))
     /* cancelados num separador à parte (botão "Cancelados"); com filtro de Estado ou de análise mostra o que for pedido */
     &&(f.ids||f.estado||(S.pedCanc?p.estado==="Cancelado":p.estado!=="Cancelado")));}
-function pedCols(id){return [...(id==="ped"?[]:[{k:"numero",l:"Nº",v:p=>pn(p)}]),{k:"tipo",l:"Tipo",v:p=>chipT(p),s:p=>TIPO_SHORT[p.tipo]||""},{k:"obra",l:"Obra",v:p=>esc(destTxt(p)),s:p=>destTxt(p)},{k:"zona",l:"Zona",v:p=>esc(M.zona[zonaOf(p)]?.nome||"—"),s:p=>M.zona[zonaOf(p)]?.nome},
+/* Lista de pedidos: Tipo · Local de carga · Local de descarga · Pedido · Início · Fim · Estado · Prioridade */
+const pedIni=p=>p.tipo==="viatura"||(p.periodoInicio&&p.periodoFim)?p.periodoInicio||p.pretendidaEm:p.pretendidaEm||p.periodoInicio;
+const locCel=t=>t?`<span class="loc-c" title="${esc(t)}">${esc(t)}</span>`:'<span class="muted">—</span>';
+function pedColsLista(){return [{k:"tipo",l:"Tipo de transporte",v:p=>chipT(p),s:p=>TIPO_SHORT[p.tipo]||""},
+  {k:"localCarga",l:"Local de carga",v:p=>locCel(p.tipo==="viatura"?"":p.localCarga),s:p=>p.localCarga||""},
+  {k:"localDescarga",l:"Local de descarga",v:p=>locCel(p.localDescarga||destTxt(p)),s:p=>p.localDescarga||destTxt(p)},
+  {k:"mat",l:"Pedido (material / máquina / serviço)",v:p=>resumoHtml(p),s:p=>matDesc(p)},
+  {k:"_ini",l:"Início",v:p=>`<span class="num">${fmtPed(pedIni(p),p.tipo==="viatura"?false:p.pretendidaSemHora)}</span>`,s:p=>pedIni(p)||""},
+  {k:"periodoFim",l:"Fim",v:p=>p.periodoFim?`<span class="num">${fmtDT(p.periodoFim)}</span>`:'<span class="muted">—</span>',s:p=>p.periodoFim||""},
+  {k:"estado",l:"Estado",v:p=>chipE(p.estado)+chipX(p),s:p=>ESTADOS.indexOf(p.estado)},{k:"prioridade",l:"Prioridade",v:p=>chipP(p.prioridade),s:p=>PRIO_ORD[p.prioridade]}];}
+function pedCols(id){if(id==="ped")return pedColsLista();return [...(id==="ped"?[]:[{k:"numero",l:"Nº",v:p=>pn(p)}]),{k:"tipo",l:"Tipo",v:p=>chipT(p),s:p=>TIPO_SHORT[p.tipo]||""},{k:"obra",l:"Obra",v:p=>esc(destTxt(p)),s:p=>destTxt(p)},{k:"zona",l:"Zona",v:p=>esc(M.zona[zonaOf(p)]?.nome||"—"),s:p=>M.zona[zonaOf(p)]?.nome},
   {k:"mat",l:"Pedido",v:p=>resumoHtml(p),s:p=>matDesc(p)},{k:"eq",l:"Equipamento",v:p=>esc(eqTxt(p)),s:p=>eqTxt(p)},
   {k:"pretendidaEm",l:"Pretendido",v:p=>`<span class="num">${fmtPed(p.pretendidaEm,p.pretendidaSemHora)}</span>`},{k:"previstoInicio",l:"Previsto",v:p=>`<span class="num">${fmtDT(p.previstoInicio)}</span>`},
   {k:"origem",l:"Origem",v:p=>chipO(p),s:p=>origem(p)},{k:"estado",l:"Estado",v:p=>chipE(p.estado)+chipX(p),s:p=>ESTADOS.indexOf(p.estado)},{k:"prioridade",l:"Prioridade",v:p=>chipP(p.prioridade),s:p=>PRIO_ORD[p.prioridade]}];}
