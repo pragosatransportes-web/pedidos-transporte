@@ -1366,11 +1366,14 @@ function combLinhaHtml(L,i){if(S.form&&S.form.tipo==="armazem")return pontoHtml(
 /* várias viaturas (Nº e + outra viatura): pedido novo ou rascunho ainda não submetido */
 const vMulti=F=>!F.id||M.ped[F.id]?.estado==="Rascunho";
 function vTotal(F){return Math.max(1,numOr(F.vQtd)||1)+F.vExtra.reduce((a,L)=>a+Math.max(1,numOr(L.qtd)||1),0);}
+/* variante obrigatória? Só se o equipamento tem variantes e não está marcado "variante opcional" (o Carro-grua é opcional por omissão) */
+function varObrig(id){const e=M.eq[id];if(!e||!(e.variantes||[]).length)return false;if(e.varOpc!=null)return !e.varOpc;return !/grua/i.test(e.nome||"");}
+const varOpts=id=>[["",varObrig(id)?"Selecione":"Indiferente"]].concat(((M.eq[id]&&M.eq[id].variantes)||[]).map(v=>[v,v]));
 function vLinhaHtml(L,i){const p=`form.vExtra.${i}`;const eq=M.eq[L.equipamentoId];const vars=(eq&&eq.variantes)||[];
   return `<div class="xline"><div class="xh"><b>Viatura ${i+2}</b><button type="button" class="btn sm ghost" data-act="vRem" data-a="${i}" aria-label="Remover linha">× Remover</button></div><div class="xg">
    ${fld(p+".categoriaId","Tipo de viatura",{type:"select",req:true,opts:[["","Selecione"]].concat(cats().map(c=>[c.id,c.nome]))})}
    ${fld(p+".equipamentoId","Viatura",{type:"select",req:true,dis:!L.categoriaId,opts:[["",L.categoriaId?"Selecione":"Escolha primeiro o tipo"]].concat(eqs(L.categoriaId).map(e=>[e.id,e.nome]))})}
-   ${vars.length?fld(p+".variante","Variante",{type:"select",req:true,opts:[["","Selecione"]].concat(vars.map(v=>[v,v]))}):""}
+   ${vars.length?fld(p+".variante","Variante",{type:"select",req:varObrig(L.equipamentoId),opts:varOpts(L.equipamentoId)}):""}
    ${fld(p+".qtd","Nº de viaturas",{type:"number",min:1})}
    <div class="dtpair">${fld(p+".ini_d","Data de início",{type:"date",req:true})}${fld(p+".ini_h","Hora (opcional)",{type:"time"})}</div>
    <div class="dtpair">${fld(p+".fim_d","Data de fim",{type:"date",req:true})}${fld(p+".fim_h","Hora (opcional)",{type:"time"})}</div></div></div>`;}
@@ -1401,7 +1404,7 @@ function secTipo(F){const t=F.tipo;let body="";
   if(t==="viatura"){const eq=M.eq[F.equipamentoId];const vars=(eq&&eq.variantes)||[];
     body=`${fld("form.categoriaId","Tipo de viatura",{type:"select",req:true,opts:[["","Selecione"]].concat(cats().map(c=>[c.id,c.nome]))})}
      ${fld("form.equipamentoId","Viatura",{type:"select",req:true,dis:!F.categoriaId,opts:[["",F.categoriaId?"Selecione":"Escolha primeiro o tipo"]].concat(eqs(F.categoriaId).map(e=>[e.id,e.nome]))})}
-     ${vars.length?fld("form.variante","Variante",{type:"select",req:true,opts:[["","Selecione"]].concat(vars.map(v=>[v,v]))}):""}
+     ${vars.length?fld("form.variante","Variante",{type:"select",req:varObrig(F.equipamentoId),opts:varOpts(F.equipamentoId)}):""}
      ${dtFlds("periodoInicio","Em obra a partir de",true,"Hora a que a viatura tem de estar na obra. A hora de saída é calculada ao atribuir a viatura.")}${dtFlds("periodoFim","Data de fim",true,F.periodoInicio&&F.periodoFim?`Duração: ${fmtDur(Date.parse(fromInput(F.periodoFim))-Date.parse(fromInput(F.periodoInicio)))}`:"")}
      ${vMulti(F)?fld("form.vQtd","Nº de viaturas iguais",{type:"number",min:1,hint:"Cria um pedido por viatura."}):""}
      ${vMulti(F)?`<div class="full xlines">${F.vExtra.map((L,i)=>vLinhaHtml(L,i)).join("")}<button type="button" class="btn" data-act="vAdd">+ Adicionar outra viatura</button>${F.vExtra.length?`<small>Ao ${F.id?"guardar":"submeter"} ficam ${vTotal(F)} pedidos para a mesma obra${F.id?" (este + os novos)":""}.</small>`:""}</div>`:""}`;}
@@ -1411,7 +1414,7 @@ function secTipo(F){const t=F.tipo;let body="";
     body=`${selViatura(false)}${fs.length?fld("form.fornecedorId","Fornecedor",{type:"select",req:true,opts:[["","Selecione"]].concat(fs.map(f=>[f.id,f.nome])).concat([["__outro","Outro fornecedor (escrever o nome)"]])}):""}
      ${!fs.length||F.fornecedorId==="__outro"?fld("form.fornecedorNome","Nome do fornecedor",{req:true}):""}${secCarga()}${mLinhasHtml(F)}${fld("form.urgente","Urgente (pico)",{type:"check",cls:"full"})}`;}
   else if(t==="recolha"){let opts=eqs("",false).filter(e=>e.recolha);if(!opts.length)opts=eqs("",false).filter(e=>["porta-maquinas","carro-grua"].includes(e.id));
-    body=`${fld("form.equipamentoId","Tipo de equipamento para recolha",{type:"select",req:true,opts:[["","Selecione"]].concat(opts.map(e=>[e.id,e.nome]))})}${(()=>{const vs=(M.eq[F.equipamentoId]?.variantes)||[];return vs.length?fld("form.variante","Variante",{type:"select",req:true,opts:[["","Selecione"]].concat(vs.map(v=>[v,v]))}):"";})()}${fld("form.nCargas","Nº de cargas",{type:"number",min:1,req:true})}
+    body=`${fld("form.equipamentoId","Tipo de equipamento para recolha",{type:"select",req:true,opts:[["","Selecione"]].concat(opts.map(e=>[e.id,e.nome]))})}${(()=>{const vs=(M.eq[F.equipamentoId]?.variantes)||[];return vs.length?fld("form.variante","Variante",{type:"select",req:varObrig(F.equipamentoId),opts:varOpts(F.equipamentoId)}):"";})()}${fld("form.nCargas","Nº de cargas",{type:"number",min:1,req:true})}
      ${fld("form.cDesc","Material a recolher",{cls:"full",ph:"Opcional. Ex.: cofragens, contentor de entulho"})}${fld("form.cPeso","Peso aproximado por carga (t)",{type:"number",step:"any",min:0})}`;}
   else if(t==="cisterna"){const cl=F.clienteId&&F.clienteId!=="__outro"?M.cli[F.clienteId]:null;const todos=matsCisterna();const ms=cl&&(cl.materiais||[]).length?todos.filter(m=>cl.materiais.includes(m.id)):todos;
     if(F.cMat&&F.cMat!=="__outro"&&!ms.some(m=>m.id===F.cMat))F.cMat="";if(!F.cMat&&cl&&(cl.materiais||[]).length===1&&ms.length===1)F.cMat=ms[0].id;
@@ -1460,12 +1463,12 @@ async function guardarPed(submeter,opt={}){const F=S.form;F.err="";const t=F.tip
   dtSync(F);massasTempos(F);const pi=fromInput(F.periodoInicio),pf=fromInput(F.periodoFim);
   if(t==="viatura"&&pi&&pf&&pf<=pi){F.err="O fim do período tem de ser depois do início.";return render();}
   if(submeter){const miss=[];const need=(c,l)=>{if(!c)miss.push(l);};
-    if(t==="viatura"){need(F.categoriaId,"tipo de viatura");need(F.equipamentoId,"viatura");if((M.eq[F.equipamentoId]?.variantes||[]).length)need(F.variante,"variante");need(pi,"início do período");need(pf,"fim do período");}
+    if(t==="viatura"){need(F.categoriaId,"tipo de viatura");need(F.equipamentoId,"viatura");if(varObrig(F.equipamentoId))need(F.variante,"variante");need(pi,"início do período");need(pf,"fim do período");}
     if(t==="armazem"||t==="fornecedor"){need(F.categoriaId,"tipo de viatura");if(t==="fornecedor")need(F.equipamentoId,"viatura");}
     if(t==="armazem")need(String(F.box||"").trim(),"box de carga");
     if(t==="fornecedor")need(fornNome,"fornecedor");
     if(t==="armazem"||t==="fornecedor"){need(carga.descricao,"descrição da carga");}
-    if(t==="recolha"){need(F.equipamentoId,"tipo de equipamento para recolha");if((M.eq[F.equipamentoId]?.variantes||[]).length)need(F.variante,"variante");need(numOr(F.nCargas)>=1,"nº de cargas");}
+    if(t==="recolha"){need(F.equipamentoId,"tipo de equipamento para recolha");if(varObrig(F.equipamentoId))need(F.variante,"variante");need(numOr(F.nCargas)>=1,"nº de cargas");}
     if(t==="maquina")need(F.maquinas.length,"máquinas a transportar");
     if(t==="massas"){need(numOr(F.mTon)>0,"toneladas");if(!F.id)(F.mx||[]).forEach((L,k)=>{need(L.h,`hora do ponto ${k+2}`);need(numOr(L.ton)>0,`toneladas do ponto ${k+2}`);});}
     if(t==="cisterna"){if(F.clienteId&&F.clienteId!=="__outro")F.cliente=M.cli[F.clienteId]?.nome||F.cliente;need(String(F.cliente||"").trim(),"cliente");need(F.cMat&&(F.cMat!=="__outro"||String(F.cMatOutro||"").trim()),"material");need(numOr(F.nCargas)>=1,"nº de cargas");}
@@ -1476,7 +1479,7 @@ async function guardarPed(submeter,opt={}){const F=S.form;F.err="";const t=F.tip
     if(miss.length){F.err="Para submeter falta preencher: "+miss.join(", ")+".";return faltaRender();}}
   // linhas extra (validação)
   if(submeter&&(!F.id||(t==="viatura"&&vMulti(F)))){const miss=[];
-    if(t==="viatura")F.vExtra.forEach((L,i)=>{const n=`viatura ${i+2}`;if(!L.categoriaId||!L.equipamentoId)miss.push(`${n}: tipo e viatura`);if((M.eq[L.equipamentoId]?.variantes||[]).length&&!L.variante)miss.push(`${n}: variante`);if(!L.ini_d||!L.fim_d)miss.push(`${n}: datas`);});
+    if(t==="viatura")F.vExtra.forEach((L,i)=>{const n=`viatura ${i+2}`;if(!L.categoriaId||!L.equipamentoId)miss.push(`${n}: tipo e viatura`);if(varObrig(L.equipamentoId)&&!L.variante)miss.push(`${n}: variante`);if(!L.ini_d||!L.fim_d)miss.push(`${n}: datas`);});
     if(t==="maquina"&&F.maqModo==="por")F.maquinas.forEach(n=>{const l=F.maqLoc[n]||{};if(!String(l.o||"").trim()||!String(l.d||"").trim())miss.push(`origem e destino de ${maqLabel(maqBy(n))}`);});
     if(miss.length){F.err="Para submeter falta preencher: "+miss.join(", ")+".";return faltaRender();}}
   if(t==="armazem"||t==="fornecedor"){const bad=F.mExtra.findIndex(L=>!String(L.cDesc||"").trim());if(submeter&&bad>=0){F.err=`Para submeter falta preencher: descrição do material ${bad+2}.`;return faltaRender();}}
@@ -2439,7 +2442,7 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
   if(m.t==="material")return wrap(`<h2>${m.id?"Editar":"Novo"} material</h2>`,`${fld("modal.f.nome","Nome",{req:true})}${fld("modal.f.tipo","Tipo",{type:"select",opts:[["material","Material"],["maquina","Máquina"]]})}${fld("modal.f.unidade","Unidade de medida",{type:"select",opts:[["","—"]].concat(CFG().unidades.map(u=>[u,u]))})}${fld("modal.f.caracteristicas","Características relevantes",{type:"textarea",ph:"Ex.: peso típico, dimensões, cuidados no transporte"})}
      <div class="fld"><span>Compatível com os equipamentos</span>${cats(true).map(c=>`<div><small><b>${esc(c.nome)}</b></small><div class="row">${eqs(c.id,true).map(e=>fld(`modal.f.eqs.${e.id}`,e.nome,{type:"check"})).join("")}</div></div>`).join("")}</div>${fld("modal.f.ativo","Ativo",{type:"check"})}${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,
      `<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="saveSimple" data-a="materiais">Guardar</button>`,true);
-  if(m.t==="equip")return wrap(`<h2>${m.id?"Editar":"Nova"} viatura ou equipamento</h2>`,`${fld("modal.f.nome","Nome",{req:true})}${fld("modal.f.categoriaId","Tipo de viatura (categoria)",{type:"select",opts:[["","Selecione"]].concat(cats(true).map(c=>[c.id,c.nome]))})}${fld("modal.f.ordem","Ordem",{type:"number"})}${fld("modal.f.variantesTxt","Variantes (uma por linha)",{type:"textarea",rows:4,hint:"Opções que o gestor de obra escolhe depois da viatura. Ex.: 2 eixos, 3 eixos, Carro piloto."})}${fld("modal.f.recolha","Disponível em “Recolher material”",{type:"check"})}${fld("modal.f.ativo","Ativo",{type:"check"})}${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,
+  if(m.t==="equip")return wrap(`<h2>${m.id?"Editar":"Nova"} viatura ou equipamento</h2>`,`${fld("modal.f.nome","Nome",{req:true})}${fld("modal.f.categoriaId","Tipo de viatura (categoria)",{type:"select",opts:[["","Selecione"]].concat(cats(true).map(c=>[c.id,c.nome]))})}${fld("modal.f.ordem","Ordem",{type:"number"})}${fld("modal.f.variantesTxt","Variantes (uma por linha)",{type:"textarea",rows:4,hint:"Opções que o gestor de obra escolhe depois da viatura. Ex.: 2 eixos, 3 eixos, Carro piloto."})}${fld("modal.f.varOpc","Variante opcional nos pedidos",{type:"check"})}${fld("modal.f.recolha","Disponível em “Recolher material”",{type:"check"})}${fld("modal.f.ativo","Ativo",{type:"check"})}${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,
      `<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="saveSimple" data-a="equipamentos">Guardar</button>`,true);
   if(m.t==="pmZona")return wrap(`<h2>Zona do conjunto ${esc(m.id)}</h2>`,fld("modal.f.zonaId","Zona operacional",{type:"select",opts:[["","Por definir"]].concat(zonas().map(z=>[z.id,z.nome]))}),`<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="savePmZona">Guardar</button>`,true);
   if(m.t==="impLoc"){const I=S.impLoc;const n=I.rows.filter(x=>x.inc).length,nov=I.rows.filter(x=>!x.existeId).length,sc=I.rows.reduce((t,x)=>t+x.cargas.concat(x.descargas).filter(z=>!z.coord).length,0);const li=a=>a.map(z=>`${esc(z.nome)}${z.coord?"":' <span class="chip c-warn">sem coordenadas</span>'}`).join("<br>");
@@ -3100,7 +3103,7 @@ const A={
       toast(`${n} viatura(s) importadas de ${I.nome}.`);S.imp=null;S.modal=null;render();}catch(e){console.error(e);toast(errMsg(e)+` (${n} gravadas antes do erro)`,"bad");}},
   transp(id){const t=id?M.tr[id]:null;S.modal={t:"transp",id:id||null,f:t?{...t,ativo:t.ativo!==false,eqs:Object.fromEntries((t.equipamentos||[]).map(e=>[e,true]))}:{nome:"",nif:"",contacto:"",obs:"",ativo:true,eqs:{}}};render();},
   material(id){const x=id?M.mat[id]:null;S.modal={t:"material",id:id||null,f:x?{...x,ativo:x.ativo!==false,eqs:Object.fromEntries((x.equipamentos||[]).map(e=>[e,true]))}:{nome:"",tipo:"material",unidade:"",caracteristicas:"",ativo:true,eqs:{}}};render();},
-  equip(id){const x=id?M.eq[id]:null;S.modal={t:"equip",id:id||null,f:x?{...x,ativo:x.ativo!==false,recolha:!!x.recolha,variantesTxt:(x.variantes||[]).join("\n")}:{nome:"",categoriaId:"",ordem:"",recolha:false,variantesTxt:"",ativo:true}};render();},
+  equip(id){const x=id?M.eq[id]:null;S.modal={t:"equip",id:id||null,f:x?{...x,ativo:x.ativo!==false,recolha:!!x.recolha,varOpc:x.varOpc!=null?!!x.varOpc:/grua/i.test(x.nome||""),variantesTxt:(x.variantes||[]).join("\n")}:{nome:"",categoriaId:"",ordem:"",recolha:false,varOpc:false,variantesTxt:"",ativo:true}};render();},
   categoria(id){const x=id?M.cat[id]:null;S.modal={t:"categoria",id:id||null,f:x?{...x,ativo:x.ativo!==false}:{nome:"",ordem:"",ativo:true}};render();},
   gestor(id){const x=id?M.gest[id]:null;const tm=a=>Object.fromEntries((a||[]).map(k=>[k,true]));S.modal={t:"gestor",id:id||null,f:x?{...x,ativo:x.ativo!==false,emp:tm(gEmp(x)),eq:tm(gEq(x)),zo:tm(gZo(x)),par:tm(gPares(x).map(g=>g.id).filter(i=>i!==x.id))}:{nome:"",funcao:"",contacto:"",email:"",utilizadorId:"",ativo:true,emp:{},eq:{},zo:{}}};render();},
   zona(id){const x=id?M.zona[id]:null;S.modal={t:"zona",id:id||null,f:x?{...x,ativo:x.ativo!==false}:{nome:"",ordem:"",ativo:true}};render();},
@@ -3114,7 +3117,7 @@ const A={
     else if(col==="clientes"){if(!m.id&&(S.d.clientes||[]).some(c=>normNome(c.nome)===normNome(f.nome))){m.err="Já existe um cliente com este nome.";return render();}data={nome:f.nome.trim(),contacto:f.contacto||"",obs:f.obs||"",ativo:!!f.ativo,materiais:Object.keys(f.mat||{}).filter(k=>f.mat[k])};}
     else if(col==="fornecedores")data={nome:f.nome.trim(),contacto:f.contacto||"",morada:f.morada||"",obs:f.obs||"",ativo:!!f.ativo};
     else if(col==="materiais")data={nome:f.nome.trim(),tipo:f.tipo||"material",unidade:f.unidade||"",caracteristicas:f.caracteristicas||"",ativo:!!f.ativo,equipamentos:Object.keys(f.eqs||{}).filter(k=>f.eqs[k])};
-    else if(col==="equipamentos"){if(!f.categoriaId){m.err="Escolha a categoria.";return faltaRender();}data={nome:f.nome.trim(),categoriaId:f.categoriaId,ordem:numOr(f.ordem)??99,recolha:!!f.recolha,variantes:String(f.variantesTxt||"").split("\n").map(x=>x.trim()).filter(Boolean),ativo:!!f.ativo};}
+    else if(col==="equipamentos"){if(!f.categoriaId){m.err="Escolha a categoria.";return faltaRender();}data={nome:f.nome.trim(),categoriaId:f.categoriaId,ordem:numOr(f.ordem)??99,recolha:!!f.recolha,varOpc:!!f.varOpc,variantes:String(f.variantesTxt||"").split("\n").map(x=>x.trim()).filter(Boolean),ativo:!!f.ativo};}
     else data={nome:f.nome.trim(),ordem:numOr(f.ordem)??99,ativo:!!f.ativo};
     data.alteradoEm=nowISO();data.alteradoPor=S.me.id;
     if(m.id)await W(()=>db.doc(col+"/"+m.id).update(data),"Guardado.");else await W(()=>db.collection(col).doc(col==="viaturas"?"v-"+plateKey(data.matricula):undefined).set({...data,criadoEm:nowISO(),criadoPor:S.me.id}),"Criado.");
