@@ -1215,6 +1215,7 @@ function pedFilt(){const f=S.f.ped,q=f.q.trim().toLowerCase();let ps=scope();
 const pedIni=p=>p.tipo==="viatura"||(p.periodoInicio&&p.periodoFim)?p.periodoInicio||p.pretendidaEm:p.pretendidaEm||p.periodoInicio;
 const locCel=t=>t?`<span class="loc-c" title="${esc(t)}">${esc(t)}</span>`:'<span class="muted">—</span>';
 function pedColsLista(){return [{k:"tipo",l:"Tipo de transporte",v:p=>chipT(p),s:p=>TIPO_SHORT[p.tipo]||""},
+  ...(S.pedAgr===false?[{k:"obra",l:"Obra",v:p=>esc(destTxt(p)),s:p=>destTxt(p)}]:[]),
   {k:"localCarga",l:"Local de carga",v:p=>locCel(p.tipo==="viatura"?"":p.localCarga),s:p=>p.localCarga||""},
   {k:"localDescarga",l:"Local de descarga",v:p=>locCel(p.localDescarga||destTxt(p)),s:p=>p.localDescarga||destTxt(p)},
   {k:"mat",l:"Pedido (material / máquina / serviço)",v:p=>resumoHtml(p),s:p=>matDesc(p)},
