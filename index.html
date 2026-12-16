@@ -272,6 +272,7 @@ table.lnk td.cur{box-shadow:inset 0 0 0 2px var(--own)}
 .pc-l{list-style:none;margin:0;padding:0 9px;flex:1}
 .pc-l li{border-bottom:1px dashed var(--line);min-height:30px}
 .pc-l li:last-child{border-bottom:0}
+.pc-l li.ord-antes{box-shadow:inset 0 3px 0 var(--accent)}.pc-l li.ord-depois{box-shadow:inset 0 -3px 0 var(--accent)}.pc-l li[data-ordp]{cursor:grab}
 .pc-i{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:6px;align-items:start;width:100%;text-align:left;background:none;border:0;padding:5px 0;cursor:pointer;font-size:12px;line-height:1.3}
 .pc-i:hover{background:var(--panel2)} .pc-i.urg .t{color:var(--bad);font-weight:600}
 .pc-i .d{min-width:0} .pc-i .x{color:var(--muted)}
@@ -1761,7 +1762,8 @@ function pdfItem(p,dia){const x=itemTxt(p,dia),c=pedCPQ(p);
   const l2=[c.it.map(i=>[i.p,i.q].filter(Boolean).join(" · ")).join(" + "),c.extra].filter(Boolean).join(" · ");
   return{h:x.h,l1,l2:l2||"—"};}
 function planoItem(p,dia){const x=itemTxt(p,dia),o=M.obra[p.obraId];
-  return `<li${can.log()&&!FINAIS.includes(p.estado)?` draggable="true" data-drag="${p.id}"`:""}><button class="pc-i ${p.prioridade==="urgente"?"urg":""} ${p.combId?"comb":""}" data-act="ped" data-a="${p.id}"><span class="t num">${esc(x.h)}</span><span class="d"><b>${esc(numT(p))}</b> ${esc(o?o.codigo+" · "+o.nome:destTxt(p))}<br><span class="x">${esc(matDesc(p)||"—")}${p.localDescarga?" → "+esc(p.localDescarga):""}</span></span>${p.estado!=="Agendado"?chipE(p.estado):chipAtr(p)}${chipComb(p,true)}</button></li>`;}
+  const ov=can.log()&&!FINAIS.includes(p.estado)&&PLAN.includes(p.estado)&&p.recurso&&p.recurso.viaturaId&&origem(p)==="propria"?p.recurso.viaturaId:"";
+  return `<li${can.log()&&!FINAIS.includes(p.estado)?` draggable="true" data-drag="${p.id}"`:""}${ov?` data-ordv="${esc(ov)}" data-ordp="${p.id}" title="Arraste para cima ou para baixo para mudar a ordem nesta viatura"`:""}><button class="pc-i ${p.prioridade==="urgente"?"urg":""} ${p.combId?"comb":""}" data-act="ped" data-a="${p.id}"><span class="t num">${esc(x.h)}</span><span class="d"><b>${esc(numT(p))}</b> ${esc(o?o.codigo+" · "+o.nome:destTxt(p))}<br><span class="x">${esc(matDesc(p)||"—")}${p.localDescarga?" → "+esc(p.localDescarga):""}</span></span>${p.estado!=="Agendado"?chipE(p.estado):chipAtr(p)}${chipComb(p,true)}</button></li>`;}
 function planoCard(v,peds,d,o={}){const lines=Math.max(5,peds.length+1);const fill=lines-peds.length;
   const sel=can.log()&&!o.sem&&d.cand.length?`<select class="pc-add" data-assign="${esc(v.id)}" aria-label="Atribuir pedido a ${esc(v.ident)}"><option value="">+ Atribuir pedido…</option>${d.cand.map(p=>`<option value="${p.id}">${esc(p.numero)} · ${esc(TIPO_SHORT[p.tipo]||"")} · ${esc(M.obra[p.obraId]?.codigo||"")} · ${fmtDT(p.periodoInicio||p.pretendidaEm)}</option>`).join("")}</select>`:"";
   const ult=!o.sem&&can.log()?ultimoDoDia(peds,d.dia):null,rg=ult&&ult.recurso&&ult.recurso.regresso;
@@ -2758,6 +2760,18 @@ const A={
   mRem(i){S.form.mExtra.splice(+i,1);render();},
   cAdd(){(S.form.cExtra=S.form.cExtra||[]).push({obraCarga:S.form.tipo==="armazem"?(S.form.obraCarga||""):"",localCarga:"",coordCarga:"",box:"",obraDesc:"",localDescarga:"",coordDescarga:"",cDesc:"",cMat:"",cPeso:"",cVol:"",cC:"",cL:"",cA:""});render();},
   cRem(i){S.form.cExtra.splice(+i,1);render();},
+  async reordenar(pid,tid,depois){const P=M.ped[pid],T=M.ped[tid];if(!P||!T||!can.log())return;const vid=P.recurso&&P.recurso.viaturaId;if(!vid||vid!==(T.recurso&&T.recurso.viaturaId))return;
+    const dia=dayKey(T.previstoInicio||S.f.ag.data);const uk=x=>x.combId||x.id;
+    const lista=scope().filter(x=>x.recurso&&x.recurso.viaturaId===vid&&PLAN.includes(x.estado)&&x.previstoInicio&&dayKey(x.previstoInicio)===dia).sort((a,b)=>String(a.previstoInicio).localeCompare(String(b.previstoInicio)));
+    if(!lista.some(x=>x.id===P.id))return;const um=new Map();lista.forEach(x=>{const k=uk(x);if(!um.has(k))um.set(k,[]);um.get(k).push(x);});
+    const us=[...um.entries()];const ip=us.findIndex(([k])=>k===uk(P));if(ip<0||uk(P)===uk(T))return;const mv=us.splice(ip,1)[0];let it=us.findIndex(([k])=>k===uk(T));if(it<0)return;if(depois)it++;us.splice(it,0,mv);
+    let t=Math.min(...lista.map(x=>Date.parse(x.previstoInicio)));let n=0;
+    for(const [,xs] of us){const x0=xs[0],i0=Date.parse(x0.previstoInicio),dur=Math.max(0,(fimPrevisto(x0)||i0)-i0),delta=t-i0;
+      if(delta)for(const x of xs){const sh=v=>v?new Date(Date.parse(v)+delta).toISOString():null;const patch={previstoInicio:sh(x.previstoInicio),previstoFim:sh(x.previstoFim),chegadaPrevista:sh(x.chegadaPrevista),fimTrabalho:sh(x.fimTrabalho)};
+        const fase=x.estado===EST_PRE?null:faseAlt(x.estado);patch.historico=hist(x,fase?ALT_LAB[fase]:"Planeamento alterado",`Ordem na viatura alterada: início ${fmtDT(x.previstoInicio)} → ${fmtDT(patch.previstoInicio)}`);if(fase)altPatch(x,fase,patch);
+        await savePed(x,patch);n++;}
+      t+=dur;}
+    const v=M.via[vid];toast(n?`Ordem alterada${v?" em "+(v.matricula||v.ident):""}: ${n} serviço(s) com nova hora.`:"A ordem já era esta.");},
   assignTo(pid,vid){if(!can.log()||!M.ped[pid])return;A.agendar(pid);if(!S.modal||S.modal.t!=="agendar")return;const f=S.modal.f,v=M.via[vid],P=M.ped[pid];f.origem="propria";f.viaturaId=vid;
     if(v){f.motorista=(v.virtual?v.pm.mot:v.motorista)||f.motorista||"";if(!f.equipamentoId||(P.recurso&&P.recurso.viaturaId!==vid))f.equipamentoId=vEqs(v)[0]||f.equipamentoId||"";}
     if(!f._partMan)f.partida=partidaDefault(vid);const ref=P.previstoInicio||P.periodoInicio||P.pretendidaEm;if(!ref||dayKey(ref)!==S.f.ag.data)f.inicio=S.f.ag.data+"T07:00";if(/T00:00$/.test(f.inicio||""))f.inicio=f.inicio.replace(/T00:00$/,"T07:00");f._autoFim=undefined;render();},
@@ -3500,10 +3514,14 @@ document.addEventListener("input",e=>{const t=e.target;if(!t.dataset||!t.dataset
   if(t.dataset.b==="uq")userSearch();if(t.hasAttribute("data-r"))render();});
 let _dragPid=null;
 document.addEventListener("dragstart",e=>{const t=e.target.closest&&e.target.closest("[data-drag]");if(!t)return;_dragPid=t.dataset.drag;try{e.dataTransfer.setData("text/plain",_dragPid);e.dataTransfer.effectAllowed="move";}catch(x){}t.classList.add("dragging");document.body.classList.add("is-dragging");});
-document.addEventListener("dragend",e=>{document.querySelectorAll(".dragging,.drop-over").forEach(x=>x.classList.remove("dragging","drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;});
-document.addEventListener("dragover",e=>{const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t||!_dragPid)return;e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(x){}document.querySelectorAll(".drop-over").forEach(x=>{if(x!==t)x.classList.remove("drop-over");});t.classList.add("drop-over");});
+/* reordenar dentro da mesma viatura: largar sobre outro serviço do cartão (metade de cima = antes, de baixo = depois) */
+function ordAlvo(e){const li=e.target.closest&&e.target.closest("li[data-ordp]");if(!li||!_dragPid||li.dataset.ordp===_dragPid)return null;const P=M.ped[_dragPid];
+  if(!P||!P.recurso||P.recurso.viaturaId!==li.dataset.ordv)return null;const r=li.getBoundingClientRect();return {li,depois:e.clientY>r.top+r.height/2};}
+const ordClr=()=>document.querySelectorAll(".ord-antes,.ord-depois").forEach(x=>x.classList.remove("ord-antes","ord-depois"));
+document.addEventListener("dragend",e=>{ordClr();document.querySelectorAll(".dragging,.drop-over").forEach(x=>x.classList.remove("dragging","drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;});
+document.addEventListener("dragover",e=>{const oa=ordAlvo(e);ordClr();if(oa){e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(x){}document.querySelectorAll(".drop-over").forEach(x=>x.classList.remove("drop-over"));oa.li.classList.add(oa.depois?"ord-depois":"ord-antes");return;}const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t||!_dragPid)return;e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(x){}document.querySelectorAll(".drop-over").forEach(x=>{if(x!==t)x.classList.remove("drop-over");});t.classList.add("drop-over");});
 document.addEventListener("dragleave",e=>{const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(t&&!t.contains(e.relatedTarget))t.classList.remove("drop-over");});
-document.addEventListener("drop",e=>{const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t)return;e.preventDefault();let pid=_dragPid;try{pid=e.dataTransfer.getData("text/plain")||pid;}catch(x){}t.classList.remove("drop-over");document.body.classList.remove("is-dragging");_dragPid=null;if(pid){if(t.dataset.dropback)A.desagendar(pid);else A.assignTo(pid,t.dataset.drop);}});
+document.addEventListener("drop",e=>{const oa=ordAlvo(e);ordClr();if(oa){e.preventDefault();const pid=_dragPid;document.querySelectorAll(".drop-over").forEach(x=>x.classList.remove("drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;A.reordenar(pid,oa.li.dataset.ordp,oa.depois);return;}const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t)return;e.preventDefault();let pid=_dragPid;try{pid=e.dataTransfer.getData("text/plain")||pid;}catch(x){}t.classList.remove("drop-over");document.body.classList.remove("is-dragging");_dragPid=null;if(pid){if(t.dataset.dropback)A.desagendar(pid);else A.assignTo(pid,t.dataset.drop);}});
 document.addEventListener("focusout",e=>{const t=e.target;if(t&&t._pend){t._pend=false;setTimeout(render,180);}});
 document.addEventListener("change",e=>{const t=e.target;if(!(t.dataset&&t.dataset.pcgo))return;const el=t.value&&document.getElementById(t.value);
   const alvo=el&&(el.classList.contains("pc-anc")?el.nextElementSibling||el.parentElement:el);if(alvo)alvo.scrollIntoView({block:"start"});t.value="";});
