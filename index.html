@@ -2377,7 +2377,7 @@ function vConfig(){const ad=realRole()==="admin";if(!ad)return denied();if(!S.cf
 /* ========== MODAIS ========== */
 function openPed(id){S.modal={t:"ped",id};render();}
 function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
-  const wrap=(title,body,foot,narrow)=>`<div class="scrim" data-act="closeBg"><div class="drawer ${narrow?"narrow":""}" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<[^>]+>/g,""))}"><div class="dhd"><div>${title}</div><button class="btn ghost" data-act="close" aria-label="Fechar">✕</button></div><div class="mbody">${body}</div>${foot?`<div class="dft">${foot}</div>`:""}</div></div>`;
+  const wrap=(title,body,foot,narrow)=>`<div class="scrim" data-act="closeBg"${m.auto?' style="display:none"':""}><div class="drawer ${narrow?"narrow":""}" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<[^>]+>/g,""))}"><div class="dhd"><div>${title}</div><button class="btn ghost" data-act="close" aria-label="Fechar">✕</button></div><div class="mbody">${body}</div>${foot?`<div class="dft">${foot}</div>`:""}</div></div>`;
   if(m.t==="combinar")return combModalHtml(m,wrap);
   if(m.t==="obrasDup")return obrasDupHtml(m,wrap);
   if(m.t==="ipdColar"||m.t==="ipdDesc"||m.t==="ipdLimpar"||m.t==="pedDup")return ipdModal(m,wrap);
@@ -2800,6 +2800,28 @@ const A={
         await savePed(x,patch);n++;}
       t+=dur;}
     const v=M.via[vid];toast(n?`Ordem alterada${v?" em "+(v.matricula||v.ident):""}: ${n} serviço(s) com nova hora.`:"A ordem já era esta.");},
+  /* largar num carro: agenda logo, no fim da fila desse carro no dia (mesmos cálculos da janela, sem a mostrar). Shift ao largar ou “Ajustar” abrem a janela. */
+  async atribRapido(pid,vid){const P=M.ped[pid];if(!P||!can.log())return;
+    if(![...["Aprovado","Por agendar"],EST_PRE].includes(P.estado)||S._rapido)return A.assignTo(pid,vid);
+    S._rapido=true;
+    try{A.assignTo(pid,vid);const m=S.modal;if(!m||m.t!=="agendar"||m.id!==pid)return;m.auto=true;
+      const dia=dayKey(fromInput(m.f.inicio)||S.f.ag.data+"T07:00");
+      const fila=scope().filter(x=>x.id!==pid&&!(P.combId&&x.combId===P.combId)&&x.recurso&&x.recurso.viaturaId===vid&&[...PLAN,"Em execução"].includes(x.estado)&&x.previstoInicio&&dayKey(x.previstoInicio)===dia);
+      let encad=false;
+      if(fila.length&&!pedAnc(P)){const fimMax=Math.max(...fila.map(x=>fimPrevisto(x)||0));const i0=fromInput(m.f.inicio);if(fimMax&&(!i0||Date.parse(i0)<fimMax)){const dl=i0?fimMax-Date.parse(i0):0;m.f.inicio=toInput(new Date(fimMax).toISOString());encad=true;
+          if(dl&&(pedPer(P)||P.tipo==="maquina"))["fim","chegada"].forEach(k=>{const x=fromInput(m.f[k]);if(x)m.f[k]=toInput(new Date(Date.parse(x)+dl).toISOString());});}}
+      if(!pedAnc(P)&&!pedPer(P)&&P.tipo!=="maquina"){m.f.fim="";m.f.chegada="";m.f._autoCh=undefined;}
+      const calc=()=>{try{agendarBody(M.ped[pid]||P,m);}catch(e){console.error(e);}};calc();
+      /* espera pela rota da estrada (até 2,5 s); sem resposta usa a estimativa em linha reta */
+      for(let i=0;i<10&&S.modal===m&&m._rota&&m._rota.fonte!=="osrm";i++){await sleep(250);calc();}calc();
+      if(S.modal!==m)return;
+      const v=M.via[vid];const quem=v?(v.matricula||v.ident):"viatura";
+      await A.doAgendar();
+      if(S.modal===m){m.auto=false;m.err=m.err||"Faltam dados para agendar automaticamente. Complete e grave.";render();return;}
+      const Q=M.ped[pid]||P;const lab=`${numT(Q)} → ${quem}${encad?" (no fim da fila)":""}`;
+      const el=$("#toast");if(el){el.innerHTML=`<div class="toast" role="status">${esc(lab)} <button class="btn sm" data-act="agendar" data-a="${esc(pid)}" style="margin-left:10px">Ajustar</button></div>`;}
+      undoToast();}
+    finally{S._rapido=false;}},
   assignTo(pid,vid){if(!can.log()||!M.ped[pid])return;A.agendar(pid);if(!S.modal||S.modal.t!=="agendar")return;const f=S.modal.f,v=M.via[vid],P=M.ped[pid];f.origem="propria";f.viaturaId=vid;
     if(v){f.motorista=(v.virtual?v.pm.mot:v.motorista)||f.motorista||"";if(!f.equipamentoId||(P.recurso&&P.recurso.viaturaId!==vid))f.equipamentoId=vEqs(v)[0]||f.equipamentoId||"";}
     if(!f._partMan)f.partida=partidaDefault(vid);const ref=P.previstoInicio||P.periodoInicio||P.pretendidaEm;if(!ref||dayKey(ref)!==S.f.ag.data)f.inicio=S.f.ag.data+"T07:00";if(/T00:00$/.test(f.inicio||""))f.inicio=f.inicio.replace(/T00:00$/,"T07:00");f._autoFim=undefined;render();},
@@ -3552,7 +3574,7 @@ const ordClr=()=>document.querySelectorAll(".ord-antes,.ord-depois").forEach(x=>
 document.addEventListener("dragend",e=>{ordClr();document.querySelectorAll(".dragging,.drop-over").forEach(x=>x.classList.remove("dragging","drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;});
 document.addEventListener("dragover",e=>{const oa=ordAlvo(e);ordClr();if(oa){e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(x){}document.querySelectorAll(".drop-over").forEach(x=>x.classList.remove("drop-over"));oa.li.classList.add(oa.depois?"ord-depois":"ord-antes");return;}const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t||!_dragPid)return;e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(x){}document.querySelectorAll(".drop-over").forEach(x=>{if(x!==t)x.classList.remove("drop-over");});t.classList.add("drop-over");});
 document.addEventListener("dragleave",e=>{const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(t&&!t.contains(e.relatedTarget))t.classList.remove("drop-over");});
-document.addEventListener("drop",e=>{const oa=ordAlvo(e);ordClr();if(oa){e.preventDefault();const pid=_dragPid;document.querySelectorAll(".drop-over").forEach(x=>x.classList.remove("drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;A.reordenar(pid,oa.li.dataset.ordp,oa.depois);return;}const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t)return;e.preventDefault();let pid=_dragPid;try{pid=e.dataTransfer.getData("text/plain")||pid;}catch(x){}t.classList.remove("drop-over");document.body.classList.remove("is-dragging");_dragPid=null;if(pid){if(t.dataset.dropback)A.desagendar(pid);else A.assignTo(pid,t.dataset.drop);}});
+document.addEventListener("drop",e=>{const oa=ordAlvo(e);ordClr();if(oa){e.preventDefault();const pid=_dragPid;document.querySelectorAll(".drop-over").forEach(x=>x.classList.remove("drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;A.reordenar(pid,oa.li.dataset.ordp,oa.depois);return;}const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t)return;e.preventDefault();let pid=_dragPid;try{pid=e.dataTransfer.getData("text/plain")||pid;}catch(x){}t.classList.remove("drop-over");document.body.classList.remove("is-dragging");_dragPid=null;if(pid){if(t.dataset.dropback)A.desagendar(pid);else if(e.shiftKey)A.assignTo(pid,t.dataset.drop);else A.atribRapido(pid,t.dataset.drop);}});
 document.addEventListener("focusout",e=>{const t=e.target;if(t&&t._pend){t._pend=false;setTimeout(render,180);}});
 document.addEventListener("change",e=>{const t=e.target;if(!(t.dataset&&t.dataset.pcgo))return;const el=t.value&&document.getElementById(t.value);
   const alvo=el&&(el.classList.contains("pc-anc")?el.nextElementSibling||el.parentElement:el);if(alvo)alvo.scrollIntoView({block:"start"});t.value="";});
@@ -3577,7 +3599,7 @@ document.addEventListener("change",async e=>{const t=e.target;if(t.dataset&&t.da
       const ex=new Set((S.d.motoristas||[]).map(m=>normNome(m.nome)));let n=0;for(const r of rows.slice(hi+1)){const nome=titleName(String(r[cN]||"").trim());if(!nome||ex.has(normNome(nome)))continue;ex.add(normNome(nome));const e=String(cE>=0?r[cE]:"").toUpperCase();
         await W(()=>db.collection("motoristas").doc().set({nome,empresa:/CPSA|CONSTRU/.test(e)?"CPSA":/PTSA|TRANSP/.test(e)?"PTSA":emp,nFunc:cF>=0?String(r[cF]||""):"",contacto:cC>=0?String(r[cC]||""):"",ativo:true,criadoEm:nowISO(),criadoPor:S.me.id}));n++;}
       toast(`${n} motorista(s) importado(s).`);}catch(e){console.error(e);toast("Não foi possível ler o ficheiro.","bad");}return;}
-  if(t.dataset&&t.dataset.assign){const pid=t.value;if(!pid)return;A.assignTo(pid,t.dataset.assign);return;}
+  if(t.dataset&&t.dataset.assign){const pid=t.value;if(!pid)return;A.atribRapido(pid,t.dataset.assign);return;}
   if(t.dataset&&(t.dataset.encx||t.dataset.progx)){const file=t.files[0],k=t.dataset.encx?"enc":"prog";t.value="";if(!file)return;try{if(k==="enc")await importEncContactos(file);else await importProgFile(file);}catch(e){console.error(e);toast("Não foi possível ler o ficheiro Excel.","bad");}return;}
   if(t.dataset&&t.dataset.cli){const file=t.files[0];t.value="";if(!file)return;try{await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.read(await file.arrayBuffer());
       const nm=wb.SheetNames.find(n=>/cistern/i.test(n))||wb.SheetNames[0];const r=parseMatrizClientes(XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:false,defval:null}));
