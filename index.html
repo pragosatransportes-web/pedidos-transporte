@@ -272,6 +272,9 @@ table.lnk td.cur{box-shadow:inset 0 0 0 2px var(--own)}
 .pc-l{list-style:none;margin:0;padding:0 9px;flex:1}
 .pc-l li{border-bottom:1px dashed var(--line);min-height:30px}
 .pc-l li:last-child{border-bottom:0}
+.tbl-at{border-collapse:collapse;width:100%}.tbl-at td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.tbl-at td:first-child{white-space:nowrap;width:1%}
+kbd{display:inline-block;font:600 12px/1.4 ui-monospace,Consolas,monospace;padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--panel)}
+.toast .btn{vertical-align:middle}
 .pc-l li.ord-antes{box-shadow:inset 0 3px 0 var(--accent)}.pc-l li.ord-depois{box-shadow:inset 0 -3px 0 var(--accent)}.pc-l li[data-ordp]{cursor:grab}
 .pc-i{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:6px;align-items:start;width:100%;text-align:left;background:none;border:0;padding:5px 0;cursor:pointer;font-size:12px;line-height:1.3}
 .pc-i:hover{background:var(--panel2)} .pc-i.urg .t{color:var(--bad);font-weight:600}
@@ -883,7 +886,21 @@ async function proximoNumero(){const ano=+partsLis(new Date()).year;const ref=db
     catch(e){if(e&&e.code==="invalid_argument")break;}
     await sleep(300+Math.random()*500);}
   return `PT${ano}-X${Date.now().toString(36).toUpperCase().slice(-5)}`;}
-async function savePed(p,patch,ok){await W(()=>db.doc("pedidos/"+p.id).update(patch),ok);}
+async function savePed(p,patch,ok){const snap=_ug?undoSnap(p,patch):null;await W(()=>db.doc("pedidos/"+p.id).update(patch),ok);if(snap)undoReg(snap);}
+/* ===== Desfazer (Ctrl+Z): cada ação do planeamento guarda o valor anterior dos campos que alterou ===== */
+const UNDO=[],UNDO_MAX=20;let _ug=null;
+const _uv=v=>v===undefined?null:JSON.parse(JSON.stringify(v));
+const _sj=v=>JSON.stringify(_uv(v),(k,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.keys(x).sort().reduce((o,kk)=>(o[kk]=x[kk],o),{}):x);
+function undoSnap(p,patch){const antes={},depois={};for(const k of Object.keys(patch)){if(k==="historico")continue;antes[k]=_uv(p[k]);depois[k]=_uv(patch[k]);}return{id:p.id,num:p.numero||"",antes,depois};}
+function undoReg(x){const g=_ug;if(!g)return;let r=g.docs.get(x.id);if(!r){r={num:x.num,antes:{},depois:{}};g.docs.set(x.id,r);}
+  for(const k of Object.keys(x.depois)){if(!(k in r.antes))r.antes[k]=x.antes[k];r.depois[k]=x.depois[k];}}
+async function undoable(lab,fn){if(_ug)return fn();const g={docs:new Map()};_ug=g;
+  try{return await fn();}
+  finally{_ug=null;if(g.docs.size){const nums=[...g.docs.values()].map(r=>r.num).filter(Boolean);
+      UNDO.push({lab:lab+(nums.length?": "+nums.slice(0,4).join(", ")+(nums.length>4?` +${nums.length-4}`:""):""),docs:g.docs});if(UNDO.length>UNDO_MAX)UNDO.shift();undoToast();render();}}}
+function undoToast(){const el=$("#toast");if(!el)return;const u=UNDO[UNDO.length-1];if(!u)return;const b=`<button class="btn sm" data-act="desfazer" style="margin-left:10px">↶ Desfazer</button>`;
+  const t=el.querySelector(".toast");if(t&&!t.classList.contains("bad"))t.insertAdjacentHTML("beforeend",b);else el.innerHTML=`<div class="toast" role="status">${esc(u.lab)} ${b}</div>`;clearTimeout(tT);tT=setTimeout(()=>el.innerHTML="",7000);}
+function undoBtn(){const u=UNDO[UNDO.length-1];return `<button class="btn" data-act="desfazer" ${u?"":"disabled"} title="${esc(u?"Desfazer: "+u.lab+" (Ctrl+Z)":"Nada para desfazer")}">↶ Desfazer${UNDO.length>1?` <span class="chip c-idle">${UNDO.length}</span>`:""}</button><button class="btn ghost" data-act="atalhos" title="Atalhos de teclado (?)" aria-label="Atalhos de teclado">⌨</button>`;}
 
 /* ========== indicadores ========== */
 function scope(){return S.d.pedidos.filter(p=>!p.arquivado&&p.numero&&pedidoVisivel(p));}
@@ -1660,7 +1677,7 @@ function vAgenda(o={}){const f=S.f.ag;S._fin=!!o.final;S._apr=!!o.apr;S._pre=!!o
    <input class="in" type="search" id="paq" data-b="f.ag.paQ" data-r value="${esc(f.paQ||"")}" placeholder="Pesquisar nº, obra, material, viatura…" aria-label="Pesquisar pedidos por agendar" style="width:100%;margin:0 0 6px">
    <div class="pa-dt" style="display:flex;gap:6px;align-items:end;margin:0 0 8px"><label style="flex:1;min-width:0"><small class="muted">De</small><input class="in" type="date" id="pade" data-b="f.ag.paDe" value="${esc(f.paDe||"")}" aria-label="Pedidos a partir de" style="width:100%"></label><label style="flex:1;min-width:0"><small class="muted">Até</small><input class="in" type="date" id="paate" data-b="f.ag.paAte" value="${esc(f.paAte||"")}" aria-label="Pedidos até" style="width:100%"></label>${f.paDe||f.paAte?`<button class="btn sm ghost" data-act="paDtLimpar" title="Limpar datas" aria-label="Limpar datas">×</button>`:""}</div>
    ${porAg.length?`${agSelBar(porAg)}<div class="ag-list">${agGrupos(porAg,p=>`<div class="ag-it ${p.combId?"comb":""} ${S.agSel&&S.agSel.has(p.id)?"sel":""}" draggable="true" data-drag="${p.id}" title="Arraste para uma viatura do plano para agendar · Ctrl+clique para selecionar · botão direito para combinar"><div class="row">${can.log()?`<input type="checkbox" class="ag-ck" data-act="agSel" data-a="${p.id}" ${S.agSel&&S.agSel.has(p.id)?"checked":""} aria-label="Selecionar ${esc(p.numero)} para combinar">`:""}${chipT(p)} ${chipP(p.prioridade)}${chipX(p)}</div><b>${esc(destTxt(p))}</b><span>${esc(eqTxt(p))} · ${esc(matDesc(p)||"—")}</span>${p.localCarga||p.localDescarga?`<span class="ag-rt"><span class="muted">Carga:</span> ${esc(p.localCarga||"—")}<br><span class="muted">Descarga:</span> ${esc(p.localDescarga||"—")}</span>`:""}<small>Pretendido ${fmtPed(p.pretendidaEm,p.pretendidaSemHora)}</small><div class="row"><button class="btn sm pri" data-act="agendar" data-a="${p.id}">Agendar</button><button class="btn sm" data-act="ped" data-a="${p.id}">Detalhe</button></div></div>`)}</div>`:`<div class="empty">${paQ?"Nenhum pedido por agendar corresponde à pesquisa.":"Nenhum pedido à espera de agendamento."}</div>`}</aside>`:""}<div class="ag-main">`;})()}
-  <div class="row">${can.log()&&S.agSideOff&&!o.final&&!o.apr?`<button class="btn" data-act="agSide" data-dropback="1" title="Mostrar pedidos por agendar">Por agendar (${porAg.length}) ▸</button>`:""}<button class="btn" data-act="agNav" data-a="-1" aria-label="Anterior">◀</button><button class="btn" data-act="agNav" data-a="0">Hoje</button><button class="btn" data-act="agNav" data-a="1" aria-label="Seguinte">▶</button>${fld("f.ag.data","Ir para",{type:"date"})}<label class="fld" for="viaq" style="min-width:260px"><span>Viatura ou motorista</span><input id="viaq" type="search" data-b="f.ag.viaQ" data-r value="${esc(f.viaQ||"")}" placeholder="matrícula ou nome (ex.: 42ff75)" autocomplete="off"></label>${title?`<h2 style="margin-left:8px">${esc(title)}</h2>`:""}
+  <div class="row">${can.log()?undoBtn():""}${can.log()&&S.agSideOff&&!o.final&&!o.apr?`<button class="btn" data-act="agSide" data-dropback="1" title="Mostrar pedidos por agendar">Por agendar (${porAg.length}) ▸</button>`:""}<button class="btn" data-act="agNav" data-a="-1" aria-label="Anterior">◀</button><button class="btn" data-act="agNav" data-a="0">Hoje</button><button class="btn" data-act="agNav" data-a="1" aria-label="Seguinte">▶</button>${fld("f.ag.data","Ir para",{type:"date"})}<label class="fld" for="viaq" style="min-width:260px"><span>Viatura ou motorista</span><input id="viaq" type="search" data-b="f.ag.viaQ" data-r value="${esc(f.viaQ||"")}" placeholder="matrícula ou nome (ex.: 42ff75)" autocomplete="off"></label>${title?`<h2 style="margin-left:8px">${esc(title)}</h2>`:""}
    <span class="legend" style="margin-left:auto"><span><i style="background:var(--own)"></i>Frota própria</span><span><i style="background:var(--ext)"></i>Externo</span><span><i style="background:var(--idle)"></i>Sem recurso</span></span></div>
   ${body}
   <div class="grid">
@@ -2372,6 +2389,7 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
       ${fld("modal.f.l","Largura (m)",{type:"number",step:"any",min:0,ph:ph("l")})}${fld("modal.f.a","Altura (m)",{type:"number",step:"any",min:0,ph:ph("a")})}</div>
       <p class="muted" style="margin-bottom:0">Campos de peso e dimensões vazios ficam com os valores estimados pela classe (em cinzento). O equipamento passa a aparecer na lista, no pedido “Entregar máquina” e no planeador.</p>${m.err?`<div class="err">${esc(m.err)}</div>`:""}`,
       `${m.num?`<button class="btn bad" data-act="maqDel" style="margin-right:auto">${m.conf?"Confirmar: eliminar":"Eliminar"}</button>`:""}<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="maqGuardar">Guardar</button>`);}
+  if(m.t==="atalhos")return wrap("<h2>Atalhos de teclado</h2>",`<p class="muted" style="margin-top:0">Funcionam no Pré-planeamento, Para aprovação e Planeamento final, quando não está a escrever num campo.</p><table class="tbl-at">${[["Ctrl + Z","Desfazer a última ação no plano (atribuir, retirar, mudar a ordem, enviar para aprovação, combinar…). Pode repetir até 20 vezes."],["← / →","Dia anterior / dia seguinte"],["H","Ir para hoje"],["/","Procurar viatura ou motorista"],["P","Mostrar / ocultar o painel “Por agendar”"],["?","Esta ajuda"],["Esc","Fechar janela"]].map(([k,d])=>`<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(d)}</td></tr>`).join("")}</table><p class="muted" style="margin-bottom:0">A aprovação do planeamento não se desfaz (envia aviso ao requisitante). Se outra pessoa alterar o mesmo pedido entretanto, esse pedido não é desfeito.</p>`,`<button class="btn pri" data-act="close">Fechar</button>`,true);
   if(m.t==="impProg"&&S.impProg)return impProgHtml(wrap);
   if(m.t==="enc")return encFormHtml(m,wrap);
   if(m.t==="encDup")return encDupHtml(wrap);
@@ -2720,6 +2738,16 @@ const A={
   plExpAll(v){S.plExp={};if(v==="1"){const d=planoData();d.grupos.forEach(g=>g.cards.forEach(c=>S.plExp[c.v.id]=true));}render();},
   novaObraRapida(q,campo){if(!can.obra()){toast("O seu perfil não pode criar obras.","bad");return;}A.obra("");const f=S.modal.f;S.modal.retCampo=campo||null;q=String(q||"").trim();const m=q.match(/^(\d[\w./-]*)\s*(?:[·\-–]\s*)?(.*)$/);if(m){f.codigo=m[1];f.nome=m[2]||"";}else f.nome=q;S.modal.ret="form";render();
     setTimeout(()=>{const el=document.querySelector(`#modal [data-b="modal.f.${f.codigo?"nome":"codigo"}"]`);if(el)el.focus();},60);},
+  async desfazer(){if(!can.log()||S._undoing)return;const u=UNDO[UNDO.length-1];if(!u){toast("Não há nada para desfazer.");return;}S._undoing=true;let n=0;const mud=[];
+    try{for(const [id,r] of u.docs){const s=await db.doc("pedidos/"+id).get();const cur=s.exists?s.data():null;
+        if(!cur||Object.keys(r.depois).some(k=>_sj(cur[k])!==_sj(r.depois[k]))){mud.push(r.num||id);continue;}
+        await savePed({id,...cur},{...r.antes,historico:hist(cur,"Ação desfeita",u.lab)});n++;}
+      UNDO.pop();}
+    catch(e){console.error(e);}
+    finally{S._undoing=false;}
+    if(mud.length)toast(`${n?`Desfeito em ${n} pedido(s). `:""}Não desfeito em ${mud.join(", ")}: foi alterado entretanto (por si ou por outro utilizador).`,"bad");
+    else toast(`Desfeito: ${u.lab}.`);render();},
+  atalhos(){S.modal={t:"atalhos"};render();},
   async desagendar(pid){const P=M.ped[pid];if(!P||!can.log())return;if(["Aprovado","Por agendar"].includes(P.estado))return;
     if(!PLAN.includes(P.estado)){toast(`${numT(P)} está “${P.estado}” e não pode voltar a “Por agendar”.`,"bad");return;}
     await savePed(P,{estado:"Por agendar",previstoInicio:null,previstoFim:null,agendadoEm:null,recurso:{custoEfetivo:P.recurso?.custoEfetivo??null},historico:hist(P,"Desagendado",`Retirado de ${recursoTxt(P)} (${fmtDT(P.previstoInicio)})`)},`${numT(P)} voltou a “Por agendar”.`);
@@ -3185,7 +3213,10 @@ const A={
   async pedirAcesso(){if(!S.me.id)return;await W(()=>db.doc("acessos/"+S.me.id).set({perfil:S.req.perfil,nota:S.req.nota,em:nowISO(),estado:"pendente"}),"Pedido de acesso enviado ao administrador.");render();},
   exp(a){const[w,fmt]=a.split("|");exportar(w,fmt);},
   async backup(){const data={geradoEm:nowISO(),...Object.fromEntries(COLS.filter(c=>c!=="notificacoes").map(c=>[c,S.d[c]]))};await saveFile(`backup-transportes-${todayKey()}.json`,JSON.stringify(data,null,1));}
-};
+};/* ações do planeamento que se podem desfazer (a aprovação não: já notificou o requisitante) */
+Object.entries({doAgendar:"Atribuição",desagendar:"Retirado do plano",reordenar:"Ordem na viatura",planEnviar:"Envio para aprovação",planEnviarObra:"Envio para aprovação",planEnviarEq:"Envio para aprovação",planEnviarVia:"Envio para aprovação",planEnviarTodos:"Envio para aprovação",combOk:"Combinar cargas",combSeparar:"Separar carga combinada",planDevolver:"Devolvido ao pré-planeamento"})
+  .forEach(([k,lab])=>{const f=A[k];if(typeof f==="function")A[k]=function(...a){return undoable(lab,()=>f.apply(A,a));};});
+
 
 /* ========== exportações ========== */
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
@@ -3564,6 +3595,14 @@ document.addEventListener("change",async e=>{const t=e.target;if(t.dataset&&t.da
       S.imp={nome:file.name,wb,folhas:wb.SheetNames,folha:wb.SheetNames[wb.SheetNames.length-1],pm:true};impParse();S.modal={t:"import"};render();}catch(e){console.error(e);toast("Não foi possível ler o ficheiro Excel.","bad");}return;}
   if(t.dataset&&t.dataset.up){const files=[...t.files];if(!files.length||!AS)return;const target=t.dataset.up==="form"?S.form.anexos:S.modal.f.comprovativos;toast("A carregar anexos…");
     for(const file of files){try{const r=await AS.upload(file);target.push({id:r.id,nome:file.name,tipo:r.contentType,tam:r.sizeBytes});}catch(err){toast(`Não foi possível carregar ${file.name}.`,"bad");}}render();toast("Anexos carregados.");}});
+document.addEventListener("keydown",e=>{if(!["preplan","paraaprov","planfinal"].includes(S.route)||!can.log()||e.altKey||e.isComposing)return;const t=e.target;const esc_=t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&(e.key==="z"||e.key==="Z")){if(esc_||S.modal)return;e.preventDefault();A.desfazer();return;}
+  if(esc_||S.modal||e.ctrlKey||e.metaKey)return;const k=e.key;
+  if(k==="ArrowLeft"||k==="ArrowRight"){e.preventDefault();A.agNav(k==="ArrowLeft"?"-1":"1");}
+  else if(k==="h"||k==="H"){e.preventDefault();A.agNav("0");}
+  else if(k==="/"){const i=$("#viaq");if(i){e.preventDefault();i.focus();i.select();}}
+  else if((k==="p"||k==="P")&&S.route==="preplan"){e.preventDefault();A.agSide();}
+  else if(k==="?"){e.preventDefault();A.atalhos();}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ctxEl){hideCtx();return;}if(e.key==="Escape"){if(S.modal){S.modal=null;render();}else if(S.notifOpen){S.notifOpen=false;render();}}});
 window.addEventListener("hashchange",route);
 function route(){let h=(location.hash||"#dashboard").slice(1);h={agenda:"planfinal",aprovacoes:"preplan"}[h]||h;S.route=NAV_ROUTES.some(n=>n[0]===h)?h:"dashboard";S.gq="";S.notifOpen=false;S.menu=false;render();window.scrollTo(0,0);}
