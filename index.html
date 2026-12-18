@@ -283,6 +283,13 @@ kbd{display:inline-block;font:600 12px/1.4 ui-monospace,Consolas,monospace;paddi
 .pc-reg{cursor:pointer;text-align:left;color:var(--ink,inherit)}.pc-reg.on{border-style:solid;border-color:var(--own);color:var(--own)}
 .pc-add{margin:6px 9px 9px;padding:5px 7px;border:1px dashed var(--muted);border-radius:4px;background:var(--panel2);font-size:12px;min-width:0}
 .pc.sup header{background:var(--panel2)}
+body.cmp-on .pc.cmp-ok{box-shadow:0 0 0 2px var(--ok,#2e9d5b)}
+body.cmp-on .pc.cmp-best{box-shadow:0 0 0 3px var(--ok,#2e9d5b),0 0 14px color-mix(in srgb,var(--ok,#2e9d5b) 45%,transparent)}
+body.cmp-on .pc.cmp-warn{box-shadow:0 0 0 2px var(--warn,#d99a1e)}
+body.cmp-on .pc.cmp-no{opacity:.45;filter:grayscale(.8)}
+.cmp-tag{font-size:12px;font-weight:600;padding:3px 8px;background:color-mix(in srgb,var(--ok,#2e9d5b) 16%,var(--panel));color:var(--ink);pointer-events:none}
+.pc.cmp-warn .cmp-tag{background:color-mix(in srgb,var(--warn,#d99a1e) 20%,var(--panel))}
+.pc.cmp-no .cmp-tag{background:var(--panel2)}
 .pc.indisp{background:repeating-linear-gradient(135deg,var(--panel),var(--panel) 8px,var(--panel2) 8px,var(--panel2) 16px)}
 .pc.pa{border-color:var(--warn);box-shadow:inset 0 3px 0 var(--warn)} .pc.ex{border-color:var(--ext);box-shadow:inset 0 3px 0 var(--ext)}
 @media (max-width:640px){.mrow{grid-template-columns:22px minmax(0,1fr)}.mrow .num{grid-column:2}}
@@ -1806,6 +1813,27 @@ function planoHtml(){const d=planoData();const vista=S.planoVista||window.__plan
     return `<h3 class="pc-g" id="pcg_${gi}">${esc(g.nome)} <span class="muted">(${pr.length})</span>${sp.length?` <button type="button" class="btn sm ${op?"pri":""}" data-act="supTog" data-a="${esc(g.k||"_")}" aria-expanded="${op}" title="Viaturas sem motorista, indisponíveis ou com o motorista de férias/BM">Suplentes (${sp.length}) ${op?"▴":"▾"}</button>`:""}${(()=>{if(S._fin||!can.log())return "";const n=new Set(g.cards.flatMap(c=>c.peds).filter(p=>p.estado===EST_PRE).map(p=>p.id)).size;return n?` <button type="button" class="btn sm pri" data-act="planEnviarEq" data-a="${esc(g.k||"_")}" title="Enviar para aprovação os transportes em pré-planeamento deste tipo de viatura neste dia">Enviar ${n} para aprovação →</button>`:"";})()}</h3>${sp.length&&(op||srch)?`<div class="sup-box" id="sup_${esc(g.k||"_")}"><div class="sup-h">Suplentes · ${esc(g.nome)} <span class="muted">sem motorista, indisponíveis ou motorista ausente · carregue em «Suplentes» para voltar às ${pr.length} disponíveis</span></div><div class="pc-grid">${sp.map(c=>planoCard(c.v,c.peds,d)).join("")}</div></div>`:""}
     ${sp.length&&op&&!srch?"":pr.length?`<div class="pc-grid">${pr.map(c=>planoCard(c.v,c.peds,d)).join("")}</div>`:srch?"":`<p class="muted" style="margin:0 0 8px">Todas as viaturas deste tipo estão nos suplentes.</p>`}`;}).join("")}`}`;}
 /* Suplentes: viaturas sem motorista, indisponíveis (manutenção/indisponível) ou com o motorista de férias/BM nesse dia; as que já têm transportes no dia ficam no plano */
+/* Sugestão de carro: ao arrastar um pedido, cada carro do plano fica verde (serve), âmbar (serve mas passa a jornada normal) ou cinzento (não serve), com o motivo */
+function pedDurH(P){if(P.previstoInicio){const f=fimPrevisto(P);if(f)return Math.max(0,(f-Date.parse(P.previstoInicio))/3600000);}
+  const m=(P.rota&&P.rota.totalMin)||(P.tipo==="maquina"&&P.analise&&P.analise.duracaoMin)||null;return m?m/60:(+CFG().duracaoPadraoH||4);}
+function pedTipoReq(P){if(P.equipamentoId)return P.equipamentoId;const pm=M.eq["porta-maquinas"];if(P.tipo==="maquina"&&pm)return "cat:"+pm.categoriaId;const c=catOf(P);return c?"cat:"+c:"";}
+function compatVia(P,v,dia){const mot=[];let niv="ok";const no=t=>{niv="no";mot.push(t);};
+  const req=pedTipoReq(P);if(req&&!vEqs(v).some(e=>eqIn(req,e))){const nm=req.startsWith("cat:")?(M.cat[req.slice(4)]?.nome||""):eqName(req);no(`Tipo de viatura diferente${nm&&nm!=="—"?` (pedido: ${nm})`:""}`);}
+  const disp=v.disponibilidade||"disponivel";if(disp!=="disponivel")no(disp==="manutencao"?"Em manutenção":"Indisponível");
+  const ofi=viaOfi(v,dia);if(ofi)no("Na oficina");
+  const mt=vMot(v);if(!mt)no("Sem motorista");else{const a=motAus(mt,dia);if(a)no(`Motorista com ${ausLab(a.tipo)}`);}
+  const oc=ocupacao(v.id,dia,{excluir:P.id,comb:P.combId||undefined});const dur=pedDurH(P),tot=oc.ref+dur;
+  if(tot>oc.X)no(`Passa a jornada máxima (${hTxt(tot)} de ${hTxt(oc.X)})`);
+  else if(tot>oc.J){if(niv==="ok")niv="warn";mot.push(`Fica em extensão: ${hTxt(tot)} (jornada ${hTxt(oc.J)})`);}
+  else mot.push(`Fica com ${hTxt(tot)} de ${hTxt(oc.J)}`);
+  return{niv,mot,tot};}
+function cmpMarcar(pid){const P=M.ped[pid];if(!P||!can.log())return;const dia=S.f.ag.data;const cards=[...document.querySelectorAll("article.pc[data-drop]")];if(!cards.length)return;
+  const rs=cards.map(el=>{const v=M.via[el.dataset.drop]||viaturasAll().find(x=>x.id===el.dataset.drop);return{el,r:v?compatVia(P,v,dia):null,proprio:!!(P.recurso&&P.recurso.viaturaId===el.dataset.drop)};});
+  const bons=rs.filter(x=>x.r&&x.r.niv==="ok"&&!x.proprio).sort((a,b)=>a.r.tot-b.r.tot);const best=bons[0];
+  rs.forEach(x=>{if(!x.r||x.proprio)return;x.el.classList.add("cmp-"+x.r.niv);if(x===best)x.el.classList.add("cmp-best");
+    x.el.insertAdjacentHTML("afterbegin",`<div class="cmp-tag" aria-hidden="true">${x===best?"★ Sugerido · ":x.r.niv==="ok"?"✓ ":x.r.niv==="warn"?"⚠ ":"✕ "}${esc(x.r.mot[0]||"")}</div>`);});
+  document.body.classList.add("cmp-on");}
+function cmpLimpar(){document.querySelectorAll(".cmp-tag").forEach(x=>x.remove());document.querySelectorAll(".cmp-ok,.cmp-warn,.cmp-no,.cmp-best").forEach(x=>x.classList.remove("cmp-ok","cmp-warn","cmp-no","cmp-best"));document.body.classList.remove("cmp-on");}
 function ehSuplente(v,peds,dia){if(peds&&peds.length)return false;const mt=vMot(v);return !mt||(v.disponibilidade||"disponivel")!=="disponivel"||!!viaOfi(v,dia)||!!motAus(mt,dia);}
 /* Vista Dia: todas as viaturas da frota própria agrupadas pelo gestor responsável, com os transportes do dia */
 function diaHtml(){const d=planoData({todas:true}),f=S.f.ag;
@@ -3571,7 +3599,9 @@ document.addEventListener("dragstart",e=>{const t=e.target.closest&&e.target.clo
 function ordAlvo(e){const li=e.target.closest&&e.target.closest("li[data-ordp]");if(!li||!_dragPid||li.dataset.ordp===_dragPid)return null;const P=M.ped[_dragPid];
   if(!P||!P.recurso||P.recurso.viaturaId!==li.dataset.ordv)return null;const r=li.getBoundingClientRect();return {li,depois:e.clientY>r.top+r.height/2};}
 const ordClr=()=>document.querySelectorAll(".ord-antes,.ord-depois").forEach(x=>x.classList.remove("ord-antes","ord-depois"));
-document.addEventListener("dragend",e=>{ordClr();document.querySelectorAll(".dragging,.drop-over").forEach(x=>x.classList.remove("dragging","drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;});
+document.addEventListener("dragstart",()=>{if(_dragPid&&["preplan","paraaprov","planfinal"].includes(S.route))setTimeout(()=>{if(_dragPid)cmpMarcar(_dragPid);},0);});
+document.addEventListener("drop",()=>cmpLimpar(),true);
+document.addEventListener("dragend",e=>{ordClr();cmpLimpar();document.querySelectorAll(".dragging,.drop-over").forEach(x=>x.classList.remove("dragging","drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;});
 document.addEventListener("dragover",e=>{const oa=ordAlvo(e);ordClr();if(oa){e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(x){}document.querySelectorAll(".drop-over").forEach(x=>x.classList.remove("drop-over"));oa.li.classList.add(oa.depois?"ord-depois":"ord-antes");return;}const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t||!_dragPid)return;e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(x){}document.querySelectorAll(".drop-over").forEach(x=>{if(x!==t)x.classList.remove("drop-over");});t.classList.add("drop-over");});
 document.addEventListener("dragleave",e=>{const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(t&&!t.contains(e.relatedTarget))t.classList.remove("drop-over");});
 document.addEventListener("drop",e=>{const oa=ordAlvo(e);ordClr();if(oa){e.preventDefault();const pid=_dragPid;document.querySelectorAll(".drop-over").forEach(x=>x.classList.remove("drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;A.reordenar(pid,oa.li.dataset.ordp,oa.depois);return;}const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t)return;e.preventDefault();let pid=_dragPid;try{pid=e.dataTransfer.getData("text/plain")||pid;}catch(x){}t.classList.remove("drop-over");document.body.classList.remove("is-dragging");_dragPid=null;if(pid){if(t.dataset.dropback)A.desagendar(pid);else if(e.shiftKey)A.assignTo(pid,t.dataset.drop);else A.atribRapido(pid,t.dataset.drop);}});
