@@ -932,6 +932,8 @@ const _sj=v=>JSON.stringify(_uv(v),(k,x)=>x&&typeof x==="object"&&!Array.isArray
 function undoSnap(p,patch){const antes={},depois={};for(const k of Object.keys(patch)){if(k==="historico")continue;antes[k]=_uv(p[k]);depois[k]=_uv(patch[k]);}return{id:p.id,num:p.numero||"",antes,depois};}
 function undoReg(x){const g=_ug;if(!g)return;let r=g.docs.get(x.id);if(!r){r={num:x.num,antes:{},depois:{}};g.docs.set(x.id,r);}
   for(const k of Object.keys(x.depois)){if(!(k in r.antes))r.antes[k]=x.antes[k];r.depois[k]=x.depois[k];}}
+/* linha criada por uma ação (dias que ficam por agendar): desfazer arquiva-a, desde que ninguém lhe tenha mexido */
+function undoNovo(id,q){if(!_ug)return;const k={estado:q.estado,periodoInicio:q.periodoInicio,periodoFim:q.periodoFim};undoReg({id,num:"",antes:{...k,arquivado:true},depois:{...k,arquivado:false}});}
 async function undoable(lab,fn){if(_ug)return fn();const g={docs:new Map()};_ug=g;
   try{return await fn();}
   finally{_ug=null;if(g.docs.size){const nums=[...g.docs.values()].map(r=>r.num).filter(Boolean);
@@ -1006,7 +1008,7 @@ function custoStats(list,orig){const c=list.filter(p=>isC(p)&&(!orig||origem(p)=
 function viaturasUsadas(list){const s=new Set();list.filter(isC).forEach(p=>{const r=p.recurso||{};if(r.origem==="propria"&&r.viaturaId)s.add("v:"+r.viaturaId);else if(r.origem==="externa")s.add("x:"+(r.matricula||r.transportadoraId||p.id));});return s.size;}
 function cargaTxt(c){if(!c)return"";const d=[c.c,c.l,c.a].some(x=>x!=null)?`${[c.c,c.l,c.a].map(x=>x==null?"?":x.toLocaleString("pt-PT")).join(" × ")} m`:"";
   return [c.descricao||M.mat[c.materialId]?.nome,d,c.peso!=null?c.peso.toLocaleString("pt-PT")+" t":"",c.volumes!=null?c.volumes+" vol.":""].filter(Boolean).join(" · ");}
-function matDesc(p){switch(p.tipo){case"viatura":return `${eqName(p.equipamentoId)}${p.variante?" · "+p.variante:""} · ${fmtDT(p.periodoInicio)} → ${fmtDT(p.periodoFim)}`;
+function matDesc(p){switch(p.tipo){case"viatura":return `${eqName(p.equipamentoId)}${p.variante?" · "+p.variante:""} · ${pedPerTxt(p)}`;
   case"armazem":return `${/^box/i.test(p.box||"")?p.box:"Box "+(p.box||"—")} · ${cargaTxt(p.carga)}${(p.linhas||[]).length>1?` +${p.linhas.length-1} material(is)`:""}`;case"fornecedor":return `${p.fornecedorNome||"Fornecedor"} · ${cargaTxt(p.carga)}${(p.linhas||[]).length>1?` +${p.linhas.length-1} material(is)`:""}`;
   case"recolha":return `${p.nCargas||"?"} carga(s)${p.carga&&p.carga.descricao?" · "+p.carga.descricao:""}`;
   case"cisterna":{const c=p.carga||{};return [M.mat[c.materialId]?.nome||c.descricao,c.peso!=null?c.peso.toLocaleString("pt-PT")+" t":"",`${p.nCargas||1} carga(s)`,p.janelaDescarga].filter(Boolean).join(" · ");}
@@ -1148,7 +1150,7 @@ function showCombCtx(x,y,id){hideCtx();const P=M.ped[id];if(!P)return;S.agSel=S.
   const d=document.createElement("div");d.className="ctx";d.setAttribute("role","menu");
   d.innerHTML=`<div class="ctx-h">${esc(P.numero)}<br><b>${esc(destTxt(P))}</b></div>${n>=2?`<button type="button" role="menuitem" data-act="combAbrir">⇄ Combinar carga (${n} pedidos)?</button>`:`<div class="ctx-h">Selecione mais cartões (caixa ou Ctrl+clique) para combinar.</div>`}${P.combId?`<button type="button" role="menuitem" class="bad" data-act="combSeparar" data-a="${esc(id)}">Separar carga</button>`:""}`;
   document.body.appendChild(d);const r=d.getBoundingClientRect();d.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+"px";d.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+"px";ctxEl=d;const b=d.querySelector("button");if(b)b.focus();}
-const numT=p=>(p.numero||"novo")+(p.cargaTot>1?` · ${p.cargaIdx}/${p.cargaTot}`:"");
+const numT=p=>(p.numero||"novo")+(p.cargaTot>1?` · ${p.cargaIdx}/${p.cargaTot}`:"")+(p.diaGrupo&&paInt(p)?` · ${(x=>x.i===x.e?fmtD(x.i).slice(0,5):fmtD(x.i).slice(0,5)+" a "+fmtD(x.e).slice(0,5))(paInt(p))}`:"");
 const pn=p=>`<span class="pn">${esc(numT(p))}</span>`;
 
 function tbl(id,cols,rows,o={}){const st=S.sort[id]||{k:o.k||cols[0].k,d:o.d||"asc"};const col=cols.find(c=>c.k===st.k)||(o.k===st.k?{k:st.k}:cols[0]);const sv=col.s||(r=>r[col.k]);
@@ -1384,6 +1386,29 @@ const MASSAS_OP=[["massas","Massas"],["fresagem","Fresagem"]];
 /* requisição da viatura por período (massas/fresagem): a viatura fica reservada à obra, como em "Atribuir viatura" */
 const MASSAS_PER=[["dia","Dia todo","07:00","18:30"],["manha","Período da manhã","07:00","12:00"],["tarde","Período da tarde","13:00","18:30"]];
 const pedPer=P=>!!P&&(P.tipo==="viatura"||(P.tipo==="massas"&&!!(P.massas&&P.massas.periodo)&&!!P.periodoFim));
+/* Atribuir viatura, dia a dia: cada dia do período conta das 07:00 às 18:30. Uma hora indicada no pedido vale para o início do primeiro dia e para o fim do último.
+   Ao agendar um pedido de vários dias, só o dia escolhido fica no carro; os restantes continuam por agendar, noutra(s) linha(s) do mesmo número. */
+const DIA_INI="07:00",DIA_FIM="18:30";
+const pedSemH=P=>{const x=P.periodoSemHora||{},a=toInput(P.periodoInicio).slice(11),b=toInput(P.periodoFim).slice(11);return{ini:!!x.inicio||!a||a==="00:00",fim:!!x.fim||!b||b==="23:59"||b==="00:00"};};
+/* serviço seguido que passa a meia-noite (ex.: 20:00 → 05:00): é um só turno, não se divide */
+const pedNoite=P=>{const x=paInt(P);if(!x||x.i===x.e)return false;const h=pedSemH(P);return !h.ini&&!h.fim&&(Date.parse(P.periodoFim)-Date.parse(P.periodoInicio))/3600000<=(+CFG().jornadaMaxH||14);};
+const pedDiaria=P=>!!P&&P.tipo==="viatura"&&["Aprovado","Por agendar"].includes(P.estado)&&!P.combId&&(numOr(P.nCargas)||1)<2&&!!P.periodoInicio;
+const pedMulti=P=>{const x=pedDiaria(P)?paInt(P):null;return !!x&&x.i<x.e&&!pedNoite(P);};
+/* dia do pedido que fica tratado ao planear no dia "dia": o próprio, se estiver no período; senão o primeiro pendente */
+const pedDiaCons=(P,dia)=>{const x=paInt(P);return dia>=x.i&&dia<=x.e&&!pedNoite(P)?dia:x.i;};
+function pedJan(P,c,dia){dia=dia||c;const x=paInt(P),h=pedSemH(P);if(pedNoite(P))return{ini:`${dia}T${toInput(P.periodoInicio).slice(11)}`,fim:`${addDays(dia,1)}T${toInput(P.periodoFim).slice(11)}`};
+  const a=c===x.i&&!h.ini,b=c===x.e&&!h.fim;let i=a?toInput(P.periodoInicio).slice(11):DIA_INI,f=b?toInput(P.periodoFim).slice(11):DIA_FIM;if(f<=i){if(a&&!b)f="23:59";else if(b&&!a)i="00:00";}
+  return{ini:`${dia}T${i}`,fim:`${dia}T${f}`};}
+const pedNoDia=(P,dia)=>{const w=pedJan(P,pedDiaCons(P,dia),dia);return{...P,periodoInicio:fromInput(w.ini),periodoFim:fromInput(w.fim),periodoSemHora:{inicio:false,fim:false}};};
+function pedDiaSet(P,f,dia){const w=pedJan(P,pedDiaCons(P,dia),dia);f.dia=f._diaU=dia;f.inicio=w.ini;f.fim=w.fim;f.chegada="";f._autoIni=undefined;f._autoCh=undefined;}
+/* dias que ficam por agendar depois de retirar o dia c: um troço antes e outro depois */
+function pedResto(P,c){const x=paInt(P),h=pedSemH(P);return [[x.i,addDays(c,-1)],[addDays(c,1),x.e]].filter(t=>t[0]<=t[1]).map(([a,b])=>{const si=a!==x.i||h.ini,sf=b!==x.e||h.fim;
+    const pi=si?fromInput(a+"T00:00"):P.periodoInicio;return{a,b,d:{periodoInicio:pi,periodoFim:sf?fromInput(b+"T23:59"):P.periodoFim,periodoSemHora:{inicio:si,fim:sf},pretendidaEm:pi,pretendidaSemHora:si}};});}
+const diasTxt=(a,b)=>a===b?fmtD(a):`${fmtD(a)} a ${fmtD(b)}`;
+/* texto do período: sem horas indicadas mostra o horário diário */
+function pedPerTxt(P){const x=paInt(P);if(!P.periodoInicio||!P.periodoFim||!x||pedNoite(P))return `${fmtDT(P.periodoInicio)} → ${fmtDT(P.periodoFim)}`;const h=pedSemH(P);
+  if(x.i===x.e){const w=pedJan(P,x.i);return `${fmtD(x.i)} · ${w.ini.slice(11)}–${w.fim.slice(11)}`;}
+  return h.ini&&h.fim?`${diasTxt(x.i,x.e)} · ${DIA_INI}–${DIA_FIM} por dia`:`${fmtPed(P.periodoInicio,h.ini)} → ${fmtPed(P.periodoFim,h.fim)}`;}
 const massasPerDef=k=>MASSAS_PER.find(x=>x[0]===k)||MASSAS_PER[0];
 const massasPerTxt=k=>{const x=massasPerDef(k);return `${x[1]} (até às ${x[3]})`;};
 const MASSAS_DUR=[["carga","1 carga · carga + deslocação + descarga"]].concat(MASSAS_PER.map(x=>[x[0],`${x[1]} · em obra até às ${x[3]}`]));
@@ -1870,6 +1895,7 @@ function faltasDia(dia){const J=+CFG().jornadaH||10,ps=scope();const noDia=new M
   let semTipo=0;const itens=[];semVia.forEach(p=>{const req=pedTipoReq(p);if(!req){semTipo++;return;}
     let h=Math.min(pedDurH(p),24),iv=null;
     if(p.previstoInicio)iv=janelaNoDia(...intPrev(p),dia);
+    else if(pedDiaria(p)&&!pedNoite(p)){const w=pedJan(p,pedDiaCons(p,dia),dia);iv=[Date.parse(fromInput(w.ini)),Date.parse(fromInput(w.fim))];h=(iv[1]-iv[0])/3600000;}
     else if(pedPer(p)){const sh=p.periodoSemHora&&(p.periodoSemHora.inicio||p.periodoSemHora.fim);iv=!sh&&p.periodoFim?janelaNoDia(Date.parse(p.periodoInicio),Date.parse(p.periodoFim),dia):null;h=iv?(iv[1]-iv[0])/3600000:J;}
     else{const ob=pedEmObra(p);if(ob)iv=[Date.parse(ob),Date.parse(ob)+h*3600000];}
     if(p.previstoInicio&&iv)h=horasPrev(p,dia)||h;
@@ -1912,7 +1938,8 @@ function planoHtml(){S._cfPed=cfPorPed();const d=planoData();const FT=(!S._fin&&
     ${sp.length&&op&&!srch?"":pr.length?`<div class="pc-grid">${pr.map(c=>planoCard(c.v,c.peds,d)).join("")}</div>`:srch?"":`<p class="muted" style="margin:0 0 8px">Todas as viaturas deste tipo estão nos suplentes.</p>`}`;}).join("")}`}`;}
 /* Suplentes: viaturas sem motorista, indisponíveis (manutenção/indisponível) ou com o motorista de férias/BM nesse dia; as que já têm transportes no dia ficam no plano */
 /* Sugestão de carro: ao arrastar um pedido, cada carro do plano fica verde (serve), âmbar (serve mas passa a jornada normal) ou cinzento (não serve), com o motivo */
-function pedDurH(P){if(P.previstoInicio){const f=fimPrevisto(P);if(f)return Math.max(0,(f-Date.parse(P.previstoInicio))/3600000);}
+function pedDurH(P,dia){if(pedDiaria(P)){const w=pedJan(P,pedDiaCons(P,dia||S.f.ag.data),dia||S.f.ag.data);return (Date.parse(fromInput(w.fim))-Date.parse(fromInput(w.ini)))/3600000;}
+  if(P.previstoInicio){const f=fimPrevisto(P);if(f)return Math.max(0,(f-Date.parse(P.previstoInicio))/3600000);}
   const m=(P.rota&&P.rota.totalMin)||(P.tipo==="maquina"&&P.analise&&P.analise.duracaoMin)||null;return m?m/60:(+CFG().duracaoPadraoH||4);}
 function pedTipoReq(P){if(P.equipamentoId)return P.equipamentoId;const pm=M.eq["porta-maquinas"];if(P.tipo==="maquina"&&pm)return "cat:"+pm.categoriaId;const c=catOf(P);return c?"cat:"+c:"";}
 function compatVia(P,v,dia){const mot=[];let niv="ok";const no=t=>{niv="no";mot.push(t);};
@@ -1920,7 +1947,7 @@ function compatVia(P,v,dia){const mot=[];let niv="ok";const no=t=>{niv="no";mot.
   const disp=v.disponibilidade||"disponivel";if(disp!=="disponivel")no(disp==="manutencao"?"Em manutenção":"Indisponível");
   const ofi=viaOfi(v,dia);if(ofi)no("Na oficina");
   const mt=vMot(v);if(v.sub){if(!subNoDia(v,dia))no("Fora do período contratado");}else if(!mt)no("Sem motorista");else{const a=motAus(mt,dia);if(a)no(`Motorista com ${ausLab(a.tipo)}`);}
-  const oc=ocupacao(v.id,dia,{excluir:P.id,comb:P.combId||undefined});const dur=pedDurH(P),tot=oc.ref+dur;
+  const oc=ocupacao(v.id,dia,{excluir:P.id,comb:P.combId||undefined});const dur=pedDurH(P,dia),tot=oc.ref+dur;
   if(tot>oc.X)no(`Passa a jornada máxima (${hTxt(tot)} de ${hTxt(oc.X)})`);
   else if(tot>oc.J){if(niv==="ok")niv="warn";mot.push(`Fica em extensão: ${hTxt(tot)} (jornada ${hTxt(oc.J)})`);}
   else mot.push(`Fica com ${hTxt(tot)} de ${hTxt(oc.J)}`);
@@ -2730,7 +2757,7 @@ function pedAcoes(P){const b=[];const L=can.log(),e=P.estado;
   if(L&&!["Rascunho","Rejeitado","Cancelado"].includes(e))b.push(`<button class="btn" data-act="ocorr" data-a="${P.id}">Registar ocorrência</button>`);
   if(podeCancelar(P))b.unshift(`<button class="btn bad" data-act="cancelar" data-a="${P.id}">Cancelar pedido</button>`);
   return b.join("");}
-function agendarBody(P,m){const F=m.f;const eqSel=F.equipamentoId||"";
+function agendarBody(P,m){const F=m.f;const P0=P,multi=pedMulti(P);if(pedDiaria(P)&&F.dia){if(F._diaU!==F.dia)pedDiaSet(P,F,F.dia);P=pedNoDia(P,F.dia);}const eqSel=F.equipamentoId||"";
   const RA=P.tipo!=="maquina"&&F.origem!=="externa"?rotaPedido(P,F.partida,F.partidaCoord,()=>{if(S.modal&&S.modal.t==="agendar")render();}):null;m._rota=RA&&!RA.incompleta?RA:null;
   const isV=pedPer(P),isM=P.tipo==="maquina",podeReg=P.tipo!=="maquina"&&F.origem==="propria";
   /* hora em obra: a hora de saída (início de funções) calcula-se para trás, a partir do ponto de partida da viatura */
@@ -2791,7 +2818,8 @@ function agendarBody(P,m){const F=m.f;const eqSel=F.equipamentoId||"";
   ${(()=>{const n=numOr(P.nCargas)||1;if(n<2||P.cargaTot||!["Aprovado","Por agendar"].includes(P.estado))return "";const k=Math.min(n,Math.max(1,numOr(F.nAtribuir)||n));const ini=fromInput(F.inicio),fim=fromInput(F.fim);const step=ini&&fim&&fim>ini?(Date.parse(fim)-Date.parse(ini))/k:(numOr(F.durCarga)||CFG().duracaoPadraoH)*3600000;
     return `<section class="form-sec"><header><h3>Cargas (${n})</h3></header><div>${fld("modal.f.nAtribuir","Cargas a atribuir a esta viatura",{type:"select",opts:Array.from({length:n},(_,i)=>[String(n-i),n-i===n?`Todas as ${n} cargas`:`${n-i} de ${n} carga(s)`])})}${fld("modal.f.durCarga","Duração de cada carga (h)",{type:"number",min:0.25,step:"any",dis:!!(ini&&fim),hint:ini&&fim?"Com conclusão prevista, o período é dividido pelas cargas.":"Usada para encadear as cargas a partir do início."})}
      <div class="full"><small>Cada carga passa a ser uma linha (${esc(P.numero)} · 1/${n} … ${n}/${n}).${k<n?` Ficam ${n-k} carga(s) por agendar, que pode atribuir a outra viatura.`:""}</small>${ini?`<div class="mono" style="font-size:12px;margin-top:4px">${Array.from({length:k},(_,i)=>`Carga ${i+1}: ${fmtT(new Date(Date.parse(ini)+i*step).toISOString())}–${fmtT(new Date(Date.parse(ini)+(i+1)*step).toISOString())}`).join(" · ")}</div>`:""}</div></div></section>`;})()}
-  <section class="form-sec"><header><h3>Data e hora de execução</h3></header><div>${m._ob?`<div class="full note" style="margin:0">Em obra às <b class="num">${fmtDT(m._ob.emObra)}</b>${m._ob.tOb!=null?` · tempo até à obra <b class="num">${fmtMin(m._ob.tOb)}</b>${P.tipo==="massas"&&!(P.massas&&P.massas.op==="fresagem")?" (partida → central → carga → obra)":" (desde o ponto de partida)"} · saída sugerida <b class="num">${fmtT(new Date(m._ob.sug).toISOString())}</b>`:" · escolha a viatura e o ponto de partida para calcular a hora de saída."}</div>`:""}
+  <section class="form-sec"><header><h3>Data e hora de execução</h3></header><div>${multi?(()=>{const x=paInt(P0),c=pedDiaCons(P0,F.dia),ds=[];for(let k=x.i,g=0;k<=x.e&&g++<366;k=addDays(k,1))ds.push(k);if(!ds.includes(F.dia))ds.unshift(F.dia);const R=pedResto(P0,c);
+     return fld("modal.f.dia","Dia a atribuir",{type:"select",opts:ds.map(k=>[k,`${["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"][dow(k)]} ${fmtD(k)}${k<x.i||k>x.e?" (fora do período pedido)":""}`])})+`<div class="full"><small>Pedido de ${diasTxt(x.i,x.e)}. Só este dia fica atribuído${c!==F.dia?` (conta como o dia ${fmtD(c)})`:""}; continuam por agendar: <b>${R.map(r=>diasTxt(r.a,r.b)).join(" e ")}</b>.</small></div>`;})():""}${m._ob?`<div class="full note" style="margin:0">Em obra às <b class="num">${fmtDT(m._ob.emObra)}</b>${m._ob.tOb!=null?` · tempo até à obra <b class="num">${fmtMin(m._ob.tOb)}</b>${P.tipo==="massas"&&!(P.massas&&P.massas.op==="fresagem")?" (partida → central → carga → obra)":" (desde o ponto de partida)"} · saída sugerida <b class="num">${fmtT(new Date(m._ob.sug).toISOString())}</b>`:" · escolha a viatura e o ponto de partida para calcular a hora de saída."}</div>`:""}
    ${fld("modal.f.inicio",m._ob?"Início de funções (saída)":"Início previsto",{type:"datetime-local",req:true})}
    ${m._ob?`<div class="fld"><span>Entrada rápida</span><div class="row" style="gap:4px;flex-wrap:wrap">${["05:00","05:30","06:00","06:30","07:00"].map(h=>`<button type="button" class="btn sm${(F.inicio||"").slice(11,16)===h?" pri":""}" data-act="agIni" data-a="${h}">${h}</button>`).join("")}${m._ob.sug!=null?`<button type="button" class="btn sm ghost" data-act="agIni" data-a="sug">Sugerida</button>`:""}</div></div>`:""}
    ${fld(isM?"modal.f.fim":"modal.f.chegada",m._ob?(isV?"Chegada à obra":"Fim do serviço"):"Previsão Prevista",{type:"datetime-local",hint:m._ob?(isV?"A hora em obra pedida, ou mais tarde se a saída não der para lá chegar a tempo.":"Hora em obra + tempo de descarga."):m._rota?`${isV?"Chegada à obra":"Fim do serviço"}: início + afetação estimada (${fmtMin(m._rota.total)}). Pode alterar.`:`Sem valor, os conflitos usam ${CFG().duracaoPadraoH} h.`})}${isV?fld("modal.f.fim","Fim do trabalho em obra",{type:"datetime-local",hint:P.periodoFim?`Fim do período pedido: ${fmtPed(P.periodoFim,P.periodoSemHora&&P.periodoSemHora.fim)}.`:"Até quando a viatura fica na obra."}):""}${fld("modal.f.prioridade","Prioridade",{type:"select",opts:PRIOS})}
@@ -2892,7 +2920,7 @@ const A={
     setTimeout(()=>{const el=document.querySelector(`#modal [data-b="modal.f.${f.codigo?"nome":"codigo"}"]`);if(el)el.focus();},60);},
   async desfazer(){if(!can.log()||S._undoing)return;const u=UNDO[UNDO.length-1];if(!u){toast("Não há nada para desfazer.");return;}S._undoing=true;let n=0;const mud=[];
     try{for(const [id,r] of u.docs){const s=await db.doc("pedidos/"+id).get();const cur=s.exists?s.data():null;
-        if(!cur||Object.keys(r.depois).some(k=>_sj(cur[k])!==_sj(r.depois[k]))){mud.push(r.num||id);continue;}
+        if(!cur||Object.keys(r.depois).some(k=>_sj(cur[k])!==_sj(r.depois[k]))){mud.push(r.num||"dias por agendar");continue;}
         await savePed({id,...cur},{...r.antes,historico:hist(cur,"Ação desfeita",u.lab)});n++;}
       UNDO.pop();}
     catch(e){console.error(e);}
@@ -2970,7 +2998,7 @@ const A={
   async atribRapido(pid,vid,opt={}){const P=M.ped[pid];if(!P||!can.log())return;
     if(![...["Aprovado","Por agendar"],EST_PRE].includes(P.estado)||S._rapido)return A.assignTo(pid,vid);
     S._rapido=true;
-    try{A.assignTo(pid,vid);const m=S.modal;if(!m||m.t!=="agendar"||m.id!==pid)return;m.auto=true;
+    try{A.assignTo(pid,vid);const m=S.modal;if(!m||m.t!=="agendar"||m.id!==pid)return;m.auto=true;const resto=pedMulti(P)?pedResto(P,pedDiaCons(P,m.f.dia)).map(r=>diasTxt(r.a,r.b)).join(" e "):"";
       const dia=dayKey(fromInput(m.f.inicio)||S.f.ag.data+"T07:00");
       const fila=scope().filter(x=>x.id!==pid&&!(P.combId&&x.combId===P.combId)&&x.recurso&&x.recurso.viaturaId===vid&&[...PLAN,"Em execução"].includes(x.estado)&&x.previstoInicio&&dayKey(x.previstoInicio)===dia);
       let encad=false;
@@ -2984,13 +3012,13 @@ const A={
       const v=M.via[vid];const quem=v?(v.matricula||v.ident):"viatura";
       await A.doAgendar();
       if(S.modal===m){m.auto=false;m.err=m.err||"Faltam dados para agendar automaticamente. Complete e grave.";render();return;}
-      const Q=M.ped[pid]||P;const lab=`${numT(Q)} → ${quem}${encad?" (no fim da fila)":""}`;
+      const Q=M.ped[pid]||P;const lab=`${numT(Q)} → ${quem}${encad?" (no fim da fila)":""}${resto?`. Continuam por agendar: ${resto}`:""}`;
       const el=$("#toast");if(el){el.innerHTML=`<div class="toast" role="status">${esc(lab)} <button class="btn sm" data-act="agendar" data-a="${esc(pid)}" style="margin-left:10px">Ajustar</button></div>`;}
       undoToast();}
     finally{S._rapido=false;}},
   assignTo(pid,vid){if(!can.log()||!M.ped[pid])return;A.agendar(pid);if(!S.modal||S.modal.t!=="agendar")return;const f=S.modal.f,v=M.via[vid],P=M.ped[pid];f.origem="propria";f.viaturaId=vid;
     if(v){f.motorista=(v.virtual?v.pm.mot:v.motorista)||f.motorista||"";if(!f.equipamentoId||(P.recurso&&P.recurso.viaturaId!==vid))f.equipamentoId=vEqs(v)[0]||f.equipamentoId||"";}
-    if(!f._partMan)f.partida=partidaDefault(vid);const ref=P.previstoInicio||P.periodoInicio||P.pretendidaEm;if(!ref||dayKey(ref)!==S.f.ag.data)f.inicio=S.f.ag.data+"T07:00";if(/T00:00$/.test(f.inicio||""))f.inicio=f.inicio.replace(/T00:00$/,"T07:00");f._autoFim=undefined;render();},
+    if(!f._partMan)f.partida=partidaDefault(vid);const ref=P.previstoInicio||P.periodoInicio||P.pretendidaEm;if(!ref||dayKey(ref)!==S.f.ag.data)f.inicio=S.f.ag.data+"T07:00";if(/T00:00$/.test(f.inicio||""))f.inicio=f.inicio.replace(/T00:00$/,"T07:00");f._autoFim=undefined;if(pedDiaria(P))pedDiaSet(P,f,S.f.ag.data);render();},
   supTog(k){S.supOpen=S.supOpen||{};S.supOpen[k]=!S.supOpen[k];render();if(S.supOpen[k])setTimeout(()=>{const el=document.getElementById("sup_"+k);if(el)el.scrollIntoView({behavior:"smooth",block:"nearest"});},60);},
   async setEixos(a){if(!can.defs())return;const[id,n]=a.split("|");const v=M.via[id];if(!v)return;const nv=vEixos(v)===+n?null:+n;
     await W(()=>db.doc("viaturas/"+id).update({eixos:nv,alteradoEm:nowISO(),alteradoPor:S.me.id}),nv?`${v.matricula||v.ident}: ${nv} eixos.`:`${v.matricula||v.ident}: eixos por definir.`);v.eixos=nv;render();},
@@ -3141,7 +3169,8 @@ const A={
     notify(m.tipo,{...P,...patch},{aprovar:`${P.numero} foi aprovado`,rejeitar:`${P.numero} foi rejeitado: ${f.motivo}`,devolver:`${P.numero} foi devolvido para correção: ${f.motivo}`}[m.tipo],[`u:${P.criadoPor}`]);
     if(next==="agendar")A.agendar(P.id);else{S.modal=null;render();}},
   agIni(h){const m=S.modal;if(!m||!m.f)return;const F=m.f;if(h==="sug"){if(!m._ob||m._ob.sug==null)return;F.inicio=toInput(new Date(m._ob.sug).toISOString());F._autoIni=F.inicio;F._autoCh=F.chegada;}else{const d=(m._ob?toInput(m._ob.emObra):F.inicio||"").slice(0,10);if(!d)return;F.inicio=`${d}T${h}`;}F._autoCh=F.chegada;render();},
-  agendar(id){const P=M.ped[id];if(P&&P.destinoPendente){toast(`${P.numero}: defina o destino antes de agendar. Edite o pedido e escolha o local de descarga.`,"bad");return;}const r=P.recurso||{};const _pt=(r.partida&&r.partida.v)||(r.viaturaId?partidaDefault(r.viaturaId):"s:"+(CFG().sedePadrao||"Tojal"));const _i0=P.previstoInicio||P.periodoInicio||P.maqDisp||P.pretendidaEm;S.modal={t:"agendar",id,f:{inicio:toInput(_i0),regressar:!!r.regresso,regSede:r.regresso?.sede||"",chegada:toInput(P.chegadaPrevista||(pedPer(P)?null:P.fimTrabalho||P.previstoFim)||null),fim:toInput(P.fimTrabalho||(pedPer(P)?P.periodoFim:null)||P.previstoFim||P.periodoFim||(P.rota&&P.rota.totalMin&&_i0&&P.tipo!=="maquina"?new Date(Date.parse(_i0)+P.rota.totalMin*60000).toISOString():null)||(P.tipo==="maquina"&&P.analise&&P.analise.duracaoMin&&(P.maqDisp||P.pretendidaEm)?new Date(Date.parse(P.maqDisp||P.pretendidaEm)+P.analise.duracaoMin*60000).toISOString():null)),equipamentoId:P.equipamentoId||"",prioridade:P.prioridade||"normal",origem:r.origem||"",viaturaId:r.viaturaId||"",transportadoraId:r.transportadoraId||"",matricula:r.matricula||"",motorista:r.motorista||"",custoPrevisto:r.custoPrevisto??"",motivoExterno:r.motivoExterno||"",partida:_pt,partidaCoord:(r.partida&&r.partida.coord)||"",_partMan:!!(r.partida&&r.partida.v),guardarPartida:false}};if(/T00:00$/.test(S.modal.f.inicio||"")&&!P.previstoInicio){S.modal.f.inicio=S.modal.f.inicio.replace(/T00:00$/,"T07:00");if(!pedPer(P))S.modal.f.fim="";S.modal.f.chegada="";}render();},
+  agendar(id){const P=M.ped[id];if(P&&P.destinoPendente){toast(`${P.numero}: defina o destino antes de agendar. Edite o pedido e escolha o local de descarga.`,"bad");return;}const r=P.recurso||{};const _pt=(r.partida&&r.partida.v)||(r.viaturaId?partidaDefault(r.viaturaId):"s:"+(CFG().sedePadrao||"Tojal"));const _i0=P.previstoInicio||P.periodoInicio||P.maqDisp||P.pretendidaEm;S.modal={t:"agendar",id,f:{inicio:toInput(_i0),regressar:!!r.regresso,regSede:r.regresso?.sede||"",chegada:toInput(P.chegadaPrevista||(pedPer(P)?null:P.fimTrabalho||P.previstoFim)||null),fim:toInput(P.fimTrabalho||(pedPer(P)?P.periodoFim:null)||P.previstoFim||P.periodoFim||(P.rota&&P.rota.totalMin&&_i0&&P.tipo!=="maquina"?new Date(Date.parse(_i0)+P.rota.totalMin*60000).toISOString():null)||(P.tipo==="maquina"&&P.analise&&P.analise.duracaoMin&&(P.maqDisp||P.pretendidaEm)?new Date(Date.parse(P.maqDisp||P.pretendidaEm)+P.analise.duracaoMin*60000).toISOString():null)),equipamentoId:P.equipamentoId||"",prioridade:P.prioridade||"normal",origem:r.origem||"",viaturaId:r.viaturaId||"",transportadoraId:r.transportadoraId||"",matricula:r.matricula||"",motorista:r.motorista||"",custoPrevisto:r.custoPrevisto??"",motivoExterno:r.motivoExterno||"",partida:_pt,partidaCoord:(r.partida&&r.partida.coord)||"",_partMan:!!(r.partida&&r.partida.v),guardarPartida:false}};if(/T00:00$/.test(S.modal.f.inicio||"")&&!P.previstoInicio){S.modal.f.inicio=S.modal.f.inicio.replace(/T00:00$/,"T07:00");if(!pedPer(P))S.modal.f.fim="";S.modal.f.chegada="";}
+    if(pedDiaria(P)){const x=paInt(P),d=S.f.ag.data;pedDiaSet(P,S.modal.f,/^#?preplan/.test(location.hash)&&d>=x.i&&d<=x.e&&!pedNoite(P)?d:x.i);}render();},
   async doAgendar(){const m=S.modal,P=M.ped[m.id],f=m.f;if(!f.inicio){m.err="Indique a data e hora previstas de início.";return faltaRender();}if(!f.origem){m.err="Indique se é frota própria ou veículo externo.";return faltaRender();}
     const ini=fromInput(f.inicio),fimServ=fromInput(f.fim),fim=m._fimTot||fimServ;if(fim&&fim<=ini){m.err="O fim previsto tem de ser posterior ao início.";return render();}if(P.tipo==="viatura"&&f.chegada&&fimServ&&fimServ<fromInput(f.chegada)){m.err="O fim do trabalho em obra tem de ser posterior à chegada prevista.";return render();}
     if(f.origem==="externa"&&String(f.transportadoraId||"").startsWith("cl:")){try{f.transportadoraId=await clTrGarante(f.transportadoraId.slice(3),f.clLinha);}catch(e){console.error(e);m.err="Não foi possível registar a transportadora: "+errMsg(e);return render();}}
@@ -3168,11 +3197,19 @@ const A={
       const patch={nCargas:1,cargaIdx:1,cargaTot:nC,cargaGrupo:P.id,carga:P.carga?{...P.carga,peso:pesoC}:P.carga,previstoInicio:ini,previstoFim:new Date(t0+step).toISOString(),prioridade:f.prioridade,recurso,equipamentoId:f.equipamentoId||null,categoriaId:f.equipamentoId?(M.eq[f.equipamentoId]?.categoriaId||null):(P.categoriaId||null),estado:EST_PRE,preplanEm:tt,logisticaId:P.logisticaId||gestorAutoId(P)||S.me.id,
         historico:hist(P,"Pré-planeado",`Pedido dividido em ${nC} cargas · ${k} atribuída(s) a ${recursoTxt({recurso})} a partir de ${fmtDT(ini)}`)};
       await savePed(P,patch,`${P.numero}: ${k} de ${nC} cargas em pré-planeamento${k<nC?`; ${nC-k} ficam por agendar`:""}.`);S.modal=null;render();return;}
+    /* pedido de vários dias: os dias que não são este passam para linhas novas, por agendar */
+    let dv=null;if(pedMulti(P)&&f.dia){const c=pedDiaCons(P,f.dia),w=pedJan(P,c),R=pedResto(P,c),tt=nowISO(),base={...P};delete base.id;const pi=fromInput(w.ini),grp=P.diaGrupo||P.id,resto=R.map(r=>diasTxt(r.a,r.b)).join(" e ");
+      try{for(const r of R){const ref=db.collection("pedidos").doc();const q={...base,...r.d,diaGrupo:grp,arquivado:false,recurso:{},previstoInicio:null,previstoFim:null,chegadaPrevista:null,fimTrabalho:null,
+            historico:[...(P.historico||[]),{em:tt,por:S.me.id,acao:"Dias por agendar",detalhe:`${diasTxt(r.a,r.b)}: o dia ${fmtD(c)} foi planeado à parte`}].slice(-200)};
+          await ref.set(q);undoNovo(ref.id,q);}}
+      catch(e){console.error(e);toast(errMsg(e),"bad");return;}
+      dv={c,resto,patch:{periodoInicio:pi,periodoFim:fromInput(w.fim),periodoSemHora:{inicio:false,fim:false},pretendidaEm:pi,pretendidaSemHora:pedSemH(P).ini||c!==paInt(P).i,diaGrupo:grp}};}
     recurso.regresso=f.origem==="propria"&&f.regressar&&m._reg?{sede:m._reg.sede,km:m._reg.km,min:m._reg.min,fonte:m._reg.fonte}:null;
     const patch={previstoInicio:ini,previstoFim:fim,chegadaPrevista:P.tipo==="maquina"?null:(fromInput(f.chegada)||null),fimTrabalho:fimServ||null,prioridade:f.prioridade,recurso,equipamentoId:f.equipamentoId||null,categoriaId:f.equipamentoId?(M.eq[f.equipamentoId]?.categoriaId||null):(P.categoriaId||null),estado:novo?EST_PRE:P.estado,logisticaId:P.logisticaId||gestorAutoId(P)||S.me.id,
       historico:hist(P,novo?"Pré-planeado":(fase&&mud.length?ALT_LAB[fase]:"Planeamento alterado"),novo?`${fmtDT(ini)} · ${recursoTxt({recurso})}`:mud.join("; ")||"Sem alterações de data")};
     if(novo)patch.preplanEm=nowISO();else if(mud.length)altPatch(P,fase,patch);
-    await savePed(P,patch,novo?`${P.numero} em pré-planeamento para ${fmtDT(ini)}. Envie para aprovação quando o plano estiver fechado.`:fase&&mud.length?`${ALT_LAB[fase]} registada.`:"Planeamento atualizado.");
+    if(dv){Object.assign(patch,dv.patch);patch.historico=hist(P,"Pré-planeado",`Dia ${fmtD(dv.c)}: ${fmtDT(ini)} · ${recursoTxt({recurso})}. Continuam por agendar: ${dv.resto}`);}
+    await savePed(P,patch,dv?`${P.numero}: dia ${fmtD(dv.c)} em pré-planeamento. Continuam por agendar: ${dv.resto}.`:novo?`${P.numero} em pré-planeamento para ${fmtDT(ini)}. Envie para aprovação quando o plano estiver fechado.`:fase&&mud.length?`${ALT_LAB[fase]} registada.`:"Planeamento atualizado.");
     if(P.combId){const tt=nowISO();const sib=combSib(P).filter(x=>x.id!==P.id&&["Aprovado","Por agendar",...PLAN].includes(x.estado));
       for(const x of sib){const nv=!PLAN.includes(x.estado);const fx=nv?null:faseAlt(x.estado);const px={previstoInicio:ini,previstoFim:fim,chegadaPrevista:null,fimTrabalho:fimServ||null,prioridade:f.prioridade,recurso:{...recurso,custoEfetivo:x.recurso?.custoEfetivo??null},equipamentoId:patch.equipamentoId,categoriaId:patch.categoriaId,estado:nv?EST_PRE:x.estado,logisticaId:x.logisticaId||patch.logisticaId,
           historico:hist(x,nv?"Pré-planeado":(fx&&mud.length?ALT_LAB[fx]:"Planeamento alterado"),`Carga combinada com ${P.numero}: ${fmtDT(ini)} · ${recursoTxt({recurso})}`)};if(nv)px.preplanEm=tt;else if(mud.length)altPatch(x,fx,px);
