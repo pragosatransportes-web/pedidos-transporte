@@ -2013,15 +2013,16 @@ function planoLista(d,tot){if(!tot&&!d.ext.length&&!d.porAtribuir.length)return 
   const todos=d.grupos.flatMap(g=>g.cards.map(c=>c.v.id));const algum=todos.some(id=>S.plExp[id]);
   return `<div class="row" style="justify-content:flex-end;margin:-4px 0 6px"><button class="btn sm ghost" data-act="plExpAll" data-a="${algum?"0":"1"}">${algum?"Recolher todas":"Expandir todas"}</button></div><div class="tw"><table class="plano-lista"><thead>${head}</thead><tbody>${b}</tbody></table></div>`;}
 const EXP_EST=[["pa","Por agendar",["Pendente de aprovação","Aprovado","Por agendar"]],["ag","Agendado",[...PLAN]],["ex","Em execução",["Em execução"]],["co","Concluído",["Concluído"]]];
-function expPlanoCards(dia,est){const f=S.f.ag,keep=f.data;f.data=dia;let d;try{d=planoData({comPendentes:true});}finally{f.data=keep;}const ok=p=>est.includes(p.estado);
+/* todas: também as viaturas sem carga. A escolha da janela vale mais do que os filtros "Só viaturas com cargas" e "Só viaturas disponíveis" do ecrã, que a contrariavam */
+function expPlanoCards(dia,est,todas){const f=S.f.ag,keep={data:f.data,soCargas:f.soCargas,soDisp:f.soDisp};f.data=dia;f.soCargas=false;if(!todas)f.soDisp=false;let d;try{d=planoData({comPendentes:true});}finally{Object.assign(f,keep);}const ok=p=>est.includes(p.estado);
   const cards=[];const pa=d.porAtribuir.filter(ok),ex=d.ext.filter(ok);if(pa.length)cards.push({t1:"POR ATRIBUIR",t2:"Pedidos sem viatura",peds:pa});if(ex.length)cards.push({t1:"VEÍCULOS EXTERNOS",t2:"",peds:ex});
   d.grupos.forEach(g=>g.cards.forEach(c=>{const v=c.v;cards.push({t1:`${v.matricula||v.ident}${v.virtual?" "+v.pm.id:""}   ${vTag(v)}`,t2:[vReboques(v),v.sub?"de "+subPer(v):(v.virtual?v.pm.mot:v.motorista)||"sem motorista"].filter(Boolean).join("  -  "),peds:c.peds.filter(ok),v});}));
-  return{dia,cards};}
+  return{dia,cards:todas?cards:cards.filter(c=>c.peds.length)};}
 async function exportPlano(fmt,o={}){const de=o.de||S.f.ag.data,ate=o.a||de;const est=o.est||EXP_EST.flatMap(e=>e[2]);const gerado=fmtDT(nowISO());
   const dias=[];for(let k=de,g=0;k<=ate&&g<62;k=addDays(k,1),g++)dias.push(k);const um=dias.length===1;
-  const fl=[filtrosTxt(S.f.ag,{eq:"Equipamento",obra:"Obra",gestor:"Gestor",tipo:"Tipo de pedido",zona:"Zona",origem:"Origem",viatura:"Viatura"}),"Estados: "+(o.estLab||"todos")].filter(Boolean).join(" · ");
+  const fl=[filtrosTxt(S.f.ag,{eq:"Equipamento",obra:"Obra",gestor:"Gestor",tipo:"Tipo de pedido",zona:"Zona",origem:"Origem",viatura:"Viatura"}),"Estados: "+(o.estLab||"todos"),"Viaturas: "+(o.todas?"todas":"só com carga")].filter(Boolean).join(" · ");
   const per=um?fmtD(de):`${fmtD(de)} a ${fmtD(ate)}`,nomeF=`plano-cargas-${de}${um?"":"_a_"+ate}`;
-  const DD=dias.map(k=>expPlanoCards(k,est)).map(x=>um?x:{...x,cards:x.cards.filter(c=>c.peds.length)});
+  const DD=dias.map(k=>expPlanoCards(k,est,!!o.todas));
   toast("A preparar o ficheiro…");
   try{if(fmt==="xlsx"){await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
       const aoa=[["Plano de cargas",per],["Gerado em",gerado],["Filtros",fl],[],["Data","Viatura","Tipo","Reboque","Motorista","Hora","Cliente","Obra","Produto","Quantidade","Destino","Estado"]];
@@ -2640,8 +2641,9 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
   if(m.t==="motEdit")return wrap(`<h2>${m.mid?"Editar motorista":"Novo motorista"}</h2>`,`<div class="grid g2">${fld("modal.f.nome","Nome",{req:true})}${fld("modal.f.empresa","Empresa",{type:"select",opts:EMPRESAS})}${fld("modal.f.nFunc","Nº de funcionário")}${fld("modal.f.contacto","Contacto")}</div>${m.mid?fld("modal.f.ativo","Ativo",{type:"check",hint:"Ao inativar, o motorista sai da viatura onde está."}):""}${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,`<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="doMotEdit">Guardar</button>`,true);
   if(m.t==="expPlano"){const f=m.f;if(f.todos!==f._todos)EXP_EST.forEach(e=>f[e[0]]=f.todos);else f.todos=EXP_EST.every(e=>f[e[0]]);f._todos=f.todos;
     return wrap(`<h2>Exportar plano de cargas (${m.fmt==="pdf"?"PDF":"Excel"})</h2>`,`<div class="fld"><span>Estados a incluir</span><div class="row" style="gap:14px">${EXP_EST.map(e=>fld("modal.f."+e[0],e[1],{type:"check"})).join("")}${fld("modal.f.todos","Todos",{type:"check"})}</div></div>
+     ${fld("modal.f.vias","Viaturas a exportar",{type:"select",opts:[["carga","Só viaturas com carga"],["todas","Todas as viaturas"]]})}
      <div class="grid g2">${fld("modal.f.de","De",{type:"date",req:true,hint:"Tecla H = hoje"})}${fld("modal.f.a","A",{type:"date",req:true,hint:"Tecla H = hoje"})}</div>
-     <div class="def">Usa os filtros atuais do planeamento (gestor, tipo de viatura, empresa, zona…). Num só dia saem todas as viaturas; num período saem só as viaturas com transportes, ${m.fmt==="pdf"?"uma página por dia":"com a data em cada linha"}.</div>${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,
+     <div class="def">Usa os filtros atuais do planeamento (gestor, tipo de viatura, empresa, zona…). Num período, ${m.fmt==="pdf"?"cada dia começa numa página nova":"cada linha leva a data"}.</div>${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,
      `<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="doExpPlano">Exportar ${m.fmt==="pdf"?"PDF":"Excel"}</button>`,true);}
   if(m.t==="regresso"){const r=P.recurso||{},R=m._reg=rotaRegresso(P,m.f.sede,()=>{if(S.modal&&S.modal.t==="regresso")render();});const base=regBase(P);const nf=R&&!R.incompleta&&base?new Date(base+R.min*60000).toISOString():null;
     return wrap(`<h2>Regressar à sede · ${esc(P.numero)}</h2>`,`<p class="muted" style="margin:0">${esc(recursoTxt(P))} · ${esc(destTxt(P))} · ${P.localDescarga?esc(P.localDescarga)+" · ":""}fim do serviço ${base?fmtDT(new Date(base).toISOString()):"—"}</p>
@@ -3459,10 +3461,10 @@ const A={
         await ref.set(p);n++;}
       toast(`${n} pedido(s) de cisternas criados.`);S.impC=null;S.modal=null;render();}catch(e){console.error(e);toast(errMsg(e)+` (${n} criados antes do erro)`,"bad");if(btn)btn.disabled=false;}},
   frotaSemEq(){S.f.frota.eq="_sem";render();},
-  expPlano(fmt){const d=S.f.ag.data||todayKey();S.modal={t:"expPlano",fmt,f:{de:d,a:d,todos:true,_todos:true,...Object.fromEntries(EXP_EST.map(e=>[e[0],true]))}};render();},
+  expPlano(fmt){const d=S.f.ag.data||todayKey();S.modal={t:"expPlano",fmt,f:{de:d,a:d,vias:S.f.ag.soDisp?"todas":"carga",todos:true,_todos:true,...Object.fromEntries(EXP_EST.map(e=>[e[0],true]))}};render();},
   async doExpPlano(){const m=S.modal,f=m.f;const sel=EXP_EST.filter(e=>f[e[0]]);if(!sel.length){m.err="Selecione pelo menos um estado.";return faltaRender();}if(!f.de||!f.a){m.err="Indique as datas de início e de fim.";return faltaRender();}if(f.a<f.de){m.err="A data final tem de ser igual ou posterior à inicial.";return render();}
     const n=Math.round((Date.parse(f.a)-Date.parse(f.de))/864e5)+1;if(n>62){m.err="Escolha um período até 62 dias.";return faltaRender();}
-    const fmt=m.fmt;S.modal=null;render();await exportPlano(fmt,{de:f.de,a:f.a,est:sel.flatMap(e=>e[2]),estLab:sel.length===EXP_EST.length?"todos":sel.map(e=>e[1]).join(", ")});},
+    const fmt=m.fmt;S.modal=null;render();await exportPlano(fmt,{de:f.de,a:f.a,todas:f.vias==="todas",est:sel.flatMap(e=>e[2]),estLab:sel.length===EXP_EST.length?"todos":sel.map(e=>e[1]).join(", ")});},
   async doImport(){const I=S.imp;if(!I||!I.res)return;const p=I.plano;const t=nowISO();let n=0;
     try{for(const x of p.novos){await db.doc("viaturas/"+x.id).set({...x.doc,criadoEm:t,criadoPor:S.me.id,origemImport:{ficheiro:I.nome,folha:I.folha,em:t}});n++;}
       for(const x of p.atual){await db.doc("viaturas/"+x.id).update({...x.doc,alteradoEm:t,alteradoPor:S.me.id,origemImport:{ficheiro:I.nome,folha:I.folha,em:t}});n++;}
