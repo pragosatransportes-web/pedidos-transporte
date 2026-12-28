@@ -452,7 +452,11 @@ table.mx .ok-dot{color:var(--ok);font-size:14px}
 
 .dtpair{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;min-width:0}
 
-.ag-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;align-items:start}
+.ag-layout{display:grid;grid-template-columns:min(var(--ag-w,300px),60vw) 18px minmax(0,1fr);gap:0;align-items:start}
+.ag-rsz{position:sticky;top:76px;height:calc(100vh - 92px);cursor:col-resize;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:8px;outline-offset:-2px}
+.ag-rsz::before{content:"";width:4px;height:56px;border-radius:4px;background:var(--muted);opacity:.45;transition:height .15s,opacity .15s}
+.ag-rsz:hover::before,.ag-rsz:focus-visible::before,.ag-rsz.on::before{height:120px;opacity:1}
+body.ag-rszing,body.ag-rszing *{cursor:col-resize!important;user-select:none!important}
 .ag-layout.no-side{grid-template-columns:minmax(0,1fr)}
 .ag-main{display:flex;flex-direction:column;gap:18px;min-width:0}
 .ag-side{position:sticky;top:76px;max-height:calc(100vh - 92px);overflow:auto;background:var(--panel);border-radius:var(--r);box-shadow:var(--sh);padding:14px}
@@ -460,7 +464,7 @@ table.mx .ok-dot{color:var(--ok);font-size:14px}
 .ag-list{display:flex;flex-direction:column;gap:8px}
 .ag-it{display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:12px;background:var(--panel2);font-size:13px}
 .ag-it>span{color:var(--muted)} .ag-it .row{gap:6px}
-@media (max-width:1100px){.ag-layout{grid-template-columns:minmax(0,1fr)}.ag-side{position:static;max-height:none}}
+@media (max-width:1100px){.ag-layout{grid-template-columns:minmax(0,1fr);gap:18px}.ag-rsz{display:none}.ag-side{position:static;max-height:none}}
 
 [data-drag]{cursor:grab} [data-drag].dragging{opacity:.45}
 body.is-dragging [data-drop]{outline:2px dashed color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:-2px}
@@ -1834,7 +1838,7 @@ function vAgenda(o={}){const f=S.f.ag;S._fin=!!o.final;S._apr=!!o.apr;S._pre=!!o
   ${(()=>{const side=can.log()&&!S.agSideOff&&!o.final&&!o.apr;return `<div class="ag-layout${side?"":" no-side"}">${side?`<aside class="ag-side" data-dropback="1" aria-label="Pedidos por agendar"><div class="ph"><h3>Pedidos <span class="muted">(${porAg.length}${porAg.length<paTodos.length?` de ${paTodos.length}`:""})</span></h3><button class="btn sm ghost" data-act="agSide" title="Ocultar painel" aria-label="Ocultar painel">◀</button></div>
    <input class="in" type="search" id="paq" data-b="f.ag.paQ" data-r value="${esc(f.paQ||"")}" placeholder="Pesquisar nº, obra, material, viatura…" aria-label="Pesquisar pedidos por agendar" style="width:100%;margin:0 0 6px">
    ${paFiltro(paTodos)}${pedLeg(false)}
-   ${porAg.length?`${agSelBar(porAg)}<div class="ag-list">${agGrupos(porAg,p=>`<div class="ag-it ${paSit(p)?"pa-"+paSit(p):""} ${p.combId?"comb":""} ${S.agSel&&S.agSel.has(p.id)?"sel":""}" draggable="true" data-drag="${p.id}" title="Arraste para uma viatura do plano para agendar · Ctrl+clique para selecionar · botão direito para combinar"><div class="row">${can.log()?`<input type="checkbox" class="ag-ck" data-act="agSel" data-a="${p.id}" ${S.agSel&&S.agSel.has(p.id)?"checked":""} aria-label="Selecionar ${esc(p.numero)} para combinar">`:""}${chipT(p)} ${chipP(p.prioridade)}${chipX(p)}</div><b>${esc(destTxt(p))}</b><span>${esc(eqTxt(p))} · ${esc(matDesc(p)||"—")}</span>${p.localCarga||p.localDescarga?`<span class="ag-rt"><span class="muted">Carga:</span> ${esc(p.localCarga||"—")}<br><span class="muted">Descarga:</span> ${esc(p.localDescarga||"—")}</span>`:""}<small>Pretendido ${fmtPed(p.pretendidaEm,p.pretendidaSemHora)}</small><div class="row"><button class="btn sm pri" data-act="agendar" data-a="${p.id}">Agendar</button><button class="btn sm" data-act="ped" data-a="${p.id}">Detalhe</button></div></div>`)}</div>`:`<div class="empty">${paQ||paTodos.length?"Nenhum pedido por agendar corresponde à pesquisa ou às datas escolhidas.":"Nenhum pedido à espera de agendamento."}</div>`}</aside>`:""}<div class="ag-main">`;})()}
+   ${porAg.length?`${agSelBar(porAg)}<div class="ag-list">${agGrupos(porAg,p=>`<div class="ag-it ${paSit(p)?"pa-"+paSit(p):""} ${p.combId?"comb":""} ${S.agSel&&S.agSel.has(p.id)?"sel":""}" draggable="true" data-drag="${p.id}" title="Arraste para uma viatura do plano para agendar · Ctrl+clique para selecionar · botão direito para combinar"><div class="row">${can.log()?`<input type="checkbox" class="ag-ck" data-act="agSel" data-a="${p.id}" ${S.agSel&&S.agSel.has(p.id)?"checked":""} aria-label="Selecionar ${esc(p.numero)} para combinar">`:""}${chipT(p)} ${chipP(p.prioridade)}${chipX(p)}</div><b>${esc(destTxt(p))}</b><span>${esc(eqTxt(p))} · ${esc(matDesc(p)||"—")}</span>${p.localCarga||p.localDescarga?`<span class="ag-rt"><span class="muted">Carga:</span> ${esc(p.localCarga||"—")}<br><span class="muted">Descarga:</span> ${esc(p.localDescarga||"—")}</span>`:""}<small>Pretendido ${fmtPed(p.pretendidaEm,p.pretendidaSemHora)}</small><div class="row"><button class="btn sm pri" data-act="agendar" data-a="${p.id}">Agendar</button><button class="btn sm" data-act="ped" data-a="${p.id}">Detalhe</button></div></div>`)}</div>`:`<div class="empty">${paQ||paTodos.length?"Nenhum pedido por agendar corresponde à pesquisa ou às datas escolhidas.":"Nenhum pedido à espera de agendamento."}</div>`}</aside><div class="ag-rsz" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Ajustar a largura da coluna Pedidos" title="Arraste para ajustar a largura. Duplo clique repõe."></div>`:""}<div class="ag-main">`;})()}
   <div class="row">${can.log()&&S.agSideOff&&!o.final&&!o.apr?`<button class="btn" data-act="agSide" data-dropback="1" title="Mostrar pedidos por agendar">Pedidos (${porAg.length}) ▸</button>`:""}${can.log()?undoBtn():""}<button class="btn" data-act="agNav" data-a="-1" aria-label="Anterior">◀</button><button class="btn" data-act="agNav" data-a="0">Hoje</button><button class="btn" data-act="agNav" data-a="1" aria-label="Seguinte">▶</button>${fld("f.ag.data","Ir para",{type:"date"})}<label class="fld" for="viaq" style="min-width:260px"><span>Viatura ou motorista</span><input id="viaq" type="search" data-b="f.ag.viaQ" data-r value="${esc(f.viaQ||"")}" placeholder="matrícula ou nome (ex.: 42ff75)" autocomplete="off"></label>${title?`<h2 style="margin-left:8px">${esc(title)}</h2>`:""}
    <span class="legend" style="margin-left:auto"><span><i style="background:var(--own)"></i>Frota própria</span><span><i style="background:var(--ext)"></i>Externo / subcontratado</span><span><i style="background:var(--idle)"></i>Sem recurso</span></span></div>
   ${body}
@@ -4098,6 +4102,18 @@ document.addEventListener("keydown",e=>{if(!["preplan","paraaprov","planfinal"].
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ctxEl){hideCtx();return;}if(e.key==="Escape"){if(S.modal){S.modal=null;render();}else if(S.notifOpen){S.notifOpen=false;render();}}});
 window.addEventListener("hashchange",route);
 function route(){let h=(location.hash||"#dashboard").slice(1);h={agenda:"planfinal",aprovacoes:"preplan"}[h]||h;S.route=NAV_ROUTES.some(n=>n[0]===h)?h:"dashboard";S.gq="";S.notifOpen=false;S.menu=false;render();window.scrollTo(0,0);}
+/* largura da coluna Pedidos (Pré-planeamento): arrastar a barra, setas do teclado ou duplo clique para repor; fica guardada neste browser */
+const AG_W0=300;let _agw=null;
+function agLarg(px,guardar){const l=document.querySelector(".ag-layout"),mx=Math.max(AG_W0,Math.min(760,(l?l.getBoundingClientRect().width:1200)-420));const w=Math.round(Math.max(220,Math.min(mx,px)));
+  document.documentElement.style.setProperty("--ag-w",w+"px");if(guardar)try{localStorage.setItem("cpsa_agw",String(w));}catch(e){}return w;}
+try{const w=+localStorage.getItem("cpsa_agw");if(w>=220&&w<=760)document.documentElement.style.setProperty("--ag-w",w+"px");}catch(e){}
+const agLargAtual=()=>{const a=document.querySelector(".ag-side");return a?a.getBoundingClientRect().width:AG_W0;};
+document.addEventListener("pointerdown",e=>{const h=e.target.closest&&e.target.closest(".ag-rsz");if(!h||e.button)return;e.preventDefault();h.focus({preventScroll:true});_agw={x:e.clientX,w:agLargAtual(),mexeu:false};h.classList.add("on");document.body.classList.add("ag-rszing");});
+document.addEventListener("pointermove",e=>{if(!_agw)return;if(Math.abs(e.clientX-_agw.x)>2)_agw.mexeu=true;if(_agw.mexeu)agLarg(_agw.w+e.clientX-_agw.x);});
+const agLargFim=()=>{if(!_agw)return;if(_agw.mexeu)agLarg(agLargAtual(),true);_agw=null;document.body.classList.remove("ag-rszing");document.querySelectorAll(".ag-rsz.on").forEach(x=>x.classList.remove("on"));};
+document.addEventListener("pointerup",agLargFim);document.addEventListener("pointercancel",agLargFim);
+document.addEventListener("dblclick",e=>{if(e.target.closest&&e.target.closest(".ag-rsz"))agLarg(AG_W0,true);});
+document.addEventListener("keydown",e=>{if(!(e.target.classList&&e.target.classList.contains("ag-rsz"))||!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation();agLarg(agLargAtual()+(e.key==="ArrowRight"?20:-20),true);},true);
 let usT=0;function userSearch(){clearTimeout(usT);usT=setTimeout(async()=>{if(!U||S.uq.trim().length<2){S.uhits=[];return render();}try{S.uhits=await U.search(S.uq.trim());}catch(e){S.uhits=[];}render();},150);}
 let tT=0;function toast(msg,cls){const el=$("#toast");el.innerHTML=`<div class="toast ${cls||""}" role="status">${esc(msg)}</div>`;clearTimeout(tT);tT=setTimeout(()=>el.innerHTML="",cls==="bad"?6000:3000);}
 
