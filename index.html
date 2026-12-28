@@ -1054,6 +1054,31 @@ function destTxt(p){return p.obraId?obraName(p.obraId):(p.cliente?p.cliente:(p.l
 /* obra a partir do texto de um local: "código · nome", só o código, ou o nome exato */
 function obraDeTexto(txt){const n=x=>normNome(x).replace(/\s+/g," ").trim();const t=n(txt);if(!t||t===n("PENDENTE RC"))return null;const os=S.d.obras;
   return os.find(o=>n(`${o.codigo} · ${o.nome}`)===t)||os.find(o=>{const c=n(o.codigo);return c&&(t===c||t.startsWith(c+" "));})||os.find(o=>n(o.nome)===t)||null;}
+/* local já criado (obra ou local do planeador) reconhecido num texto livre: igual, ou um contido no outro por palavras inteiras.
+   Só devolve quando não há dúvida: havendo vários possíveis fica o texto escrito. */
+const LOC_GEN=new Set("pie pedreira pedreiras obra obras estaleiro oficina oficinas armazem parque instalacoes sede de da do das dos em no na a o e".split(" "));
+const LOC_MORADA=/\b(rua|r|avenida|av|estrada|travessa|largo|praca|lote|zona industrial|parque industrial|km)\b|\b(en|ic|ip) ?\d|\b\d{4} \d{3}\b/;
+const locPal=x=>normNome(x).replace(/[^a-z0-9]+/g," ").trim();
+const locNuc=x=>locPal(x).split(" ").filter(w=>w&&!LOC_GEN.has(w)).join(" ");
+function locCriado(txt){const v=String(txt||"").trim(),t=locPal(v);if(t.length<3||v==="PENDENTE RC"||parseCoords(v))return null;
+  const os=S.d.obras.filter(o=>o.ativa!==false&&obraVisivel(o)),dentro=(a,b)=>(" "+a+" ").includes(" "+b+" ");
+  const daObra=o=>({id:o.id,t:`${o.codigo} · ${o.nome}`,c:obraCoordTxt(o)});
+  const mor=os.find(o=>o.morada&&locPal(obraLocal(o))===t);if(mor)return {...daObra(mor),t:v,exato:true};
+  const ex=obraDeTexto(v);if(ex&&os.includes(ex))return {...daObra(ex),exato:true};
+  const n=locNuc(v),escolhe=(xs,nome)=>{if(!n)return null;const L=xs.map(x=>({x,k:locNuc(nome(x))})).filter(y=>y.k.length>=3);
+    const um=l=>l.length===1?l[0].x:null;const ig=L.filter(y=>y.k===n);if(ig.length)return um(ig);
+    if(!LOC_MORADA.test(t)){const c=L.filter(y=>y.k.length>=4&&dentro(n,y.k));if(c.length){const mx=Math.max(...c.map(y=>y.k.length));return um(c.filter(y=>y.k.length===mx));}}
+    return n.length>=4?um(L.filter(y=>dentro(y.k,n))):null;};
+  const o=escolhe(os,o=>o.nome);if(o)return daObra(o);
+  const ls=(PS.locais||[]).filter(l=>l.nome&&l.lat!=null&&l.lon!=null);const l=ls.find(l=>locPal(l.nome)===t)||escolhe(ls,l=>l.nome);
+  return l?{id:"",t:l.nome,c:`${l.lat}, ${l.lon}`,exato:locPal(l.nome)===t}:null;}
+/* aplica o local reconhecido ao formulário: q = "c" (carga) ou "d" (descarga) */
+function locAplicar(F,q,x){const carga=q==="c",kL=carga?"localCarga":"localDescarga",kC=carga?"coordCarga":"coordDescarga",kO=carga?"obraCarga":"obraDesc";
+  if(x.id&&F[kO]==="__outro"){F[kO]=x.id;if(F===S.form||F.tipo)obraLocSet(F,q,x.id);else{F[kL]=x.t;F[kC]=x.c;}}
+  else{F[kL]=x.t;if(x.c)F[kC]=x.c;}
+  _rm.key="";}
+/* formulário já preenchido (importação, máquina escolhida, edição): só completa o que ainda não tem coordenadas */
+function locAssumir(F){[["c","localCarga","coordCarga"],["d","localDescarga","coordDescarga"]].forEach(([q,kL,kC])=>{if(!F[kL]||String(F[kC]||"").trim())return;const x=locCriado(F[kL]);if(x)locAplicar(F,q,x);});}
 function obraName(id){const o=M.obra[id];return o?`${o.codigo} · ${o.nome}`:"—";}
 function recursoTxt(p){const r=p.recurso||{};if(r.origem==="propria"){const v=M.via[r.viaturaId];return v?`${v.ident}${v.matricula?" · "+v.matricula:""}`:"Frota própria (sem viatura)";}
   if(r.origem==="externa")return `${M.tr[r.transportadoraId]?.nome||"Externo"}${r.matricula?" · "+r.matricula:""}`;return"—";}
@@ -1374,7 +1399,7 @@ function aplicarLocaisPadrao(F){const ol=obraLocal(M.obra[F.obraId]);const t=F.t
   else if(t==="armazem"){F.localCarga="Armazém / Pré-fabricados";F.localDescarga=ol;}
   else if(t==="fornecedor"){const f=M.forn[F.fornecedorId];F.localCarga=f?(f.morada||f.nome):"";F.localDescarga=ol;}
   else if(t==="recolha"){F.localCarga=ol;F.localDescarga="";}
-  else if(t==="maquina"){const n=F.maquinas[0];F.localCarga=(n&&PS.eqLoc[n]&&PS.eqLoc[n].loc)||"";F.localDescarga="";}
+  else if(t==="maquina"){const n=F.maquinas[0];F.localCarga=(n&&PS.eqLoc[n]&&PS.eqLoc[n].loc)||"";F.localDescarga="";F.coordCarga="";locAssumir(F);}
   {const ob=M.obra[F.obraId],oc=ob&&ob.localizacao||"";if(oc){if(F.tipo==="recolha"){if(!F.coordCarga||F.coordCarga===(F._auto||{}).cc)F.coordCarga=oc;}else if(F.tipo&&F.tipo!=="recolha"&&F.tipo!=="maquina"){if(!F.coordDescarga||F.coordDescarga===(F._auto||{}).cd)F.coordDescarga=oc;}}}
   F._auto={c:F.localCarga,d:F.localDescarga,cc:F.tipo==="recolha"?F.coordCarga:"",cd:F.tipo!=="recolha"?F.coordDescarga:""};}
 function onObraChange(F){const ol=obraLocal(M.obra[F.obraId]);if(!F.tipo)return;
@@ -3325,7 +3350,7 @@ const A={
   obraPeds(id){Object.keys(S.f.ped).forEach(x=>S.f.ped[x]=x==="ids"?null:"");S.f.ped.obra=id;S.modal=null;location.hash="pedidos";render();},
   cancelForm(){S.form=null;location.hash="pedidos";},
   setTipo(k){const F=S.form;if(!F||F.tipo===k)return;F.tipo=k;F.err="";F.categoriaId=k==="cisterna"?"cisternas":"";F.equipamentoId="";F.variante="";aplicarLocaisPadrao(F);if(NOVO_LAY.includes(k)){if(F.obraDesc===undefined||F.obraDesc==="")F.obraDesc=F.obraId||"";if(k==="armazem"&&!F.obraCarga){const o=S.d.obras.find(o=>String(o.codigo).trim()==="401");if(o)F.obraCarga=o.id;}if(k==="fornecedor"&&F.obraCarga===undefined)F.obraCarga="";if(F.obraCarga)obraLocSet(F,"c",F.obraCarga);if(F.obraDesc)obraLocSet(F,"d",F.obraDesc);}render();},
-  maqTog(n){const F=S.form;if(!F)return;const i=F.maquinas.indexOf(n);if(i>=0)F.maquinas.splice(i,1);else{F.maquinas.push(n);const L=PS.eqLoc[n];if(L&&L.loc&&(!F.localCarga||F.localCarga===F._auto.c)){F.localCarga=L.loc;F._auto.c=L.loc;}}render();},
+  maqTog(n){const F=S.form;if(!F)return;const i=F.maquinas.indexOf(n);if(i>=0)F.maquinas.splice(i,1);else{F.maquinas.push(n);const L=PS.eqLoc[n];if(L&&L.loc&&(!F.localCarga||F.localCarga===F._auto.c)){F.localCarga=L.loc;F.coordCarga="";locAssumir(F);F._auto.c=F.localCarga;}}render();},
   maqLista(){const F=S.form;if(!F)return;const ab=!!(F.maqOpen||String(F.maqQ||"").trim()||F.maqClasse);if(ab){F.maqOpen=false;F.maqQ="";F.maqClasse="";}else F.maqOpen=true;render();},
   maqClr(){S.form.maquinas=[];render();},
   maqGrupo(gid){const F=S.form,g=PS.groups.find(x=>x.id===gid);if(!F||!g)return;(g.match||[]).forEach(pat=>{const rx=new RegExp(String(pat).replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*"),"i");const e=CAT().find(x=>rx.test(x.marca+" "+x.modelo+" "+x.desc)&&!F.maquinas.includes(x.num));if(e)F.maquinas.push(e.num);});render();},
@@ -3346,7 +3371,7 @@ const A={
     periodoInicio:toInput(p.periodoInicio),periodoFim:toInput(p.periodoFim),box:p.box||"",fornecedorId:p.fornecedorId||(p.fornecedorNome?"__outro":""),fornecedorNome:p.fornecedorNome||"",
     cDesc:c.descricao||"",cMat:c.materialId||"",cC:c.c??"",cL:c.l??"",cA:c.a??"",cPeso:c.peso??"",cVol:c.volumes??"",nCargas:p.nCargas??"1",...(p.massas?{mOp:p.massas.op||"massas",mEnc:p.massas.encarregado||"",mCarro:p.massas.carro||"semi",mTon:p.massas.ton??"",mModo:p.massas.modo||"virada",mUnica:!!p.massas.unica,mCap:p.massas.cap??"",mDur:p.massas.periodo||"carga"}:{}),maquinas:(p.maquinas||[]).map(m=>m.num),maqDisp:toInput(p.maqDisp),kmManual:p.kmManual??"",
     obraCarga:(()=>{if(!NOVO_LAY.includes(p.tipo))return undefined;const o=S.d.obras.find(o=>`${o.codigo} · ${o.nome}`===p.localCarga||(p.coordCarga&&obraCoordTxt(o)===p.coordCarga));return o?o.id:(p.localCarga?"__outro":"");})(),obraDesc:(()=>{if(!NOVO_LAY.includes(p.tipo))return undefined;const o=S.d.obras.find(o=>`${o.codigo} · ${o.nome}`===p.localDescarga||(p.coordDescarga&&obraCoordTxt(o)===p.coordDescarga));return o?o.id:(p.obraId&&!p.localDescarga?p.obraId:(p.localDescarga?"__outro":""));})(),partida:(p.partida&&p.partida.v)||("s:"+(CFG().sedePadrao||"Tojal")),partidaCoord:(p.partida&&p.partida.coord)||"",tCarga:p.tempoCargaMin!=null?String(p.tempoCargaMin):String(CFG().tCargaMin??30),tDescarga:p.tempoDescargaMin!=null?String(p.tempoDescargaMin):String(CFG().tDescargaMin??30),cliente:p.cliente||"",clienteId:p.tipo==="cisterna"?(p.clienteId||(S.d.clientes||[]).find(c=>normNome(c.nome)===normNome(p.cliente))?.id||(p.cliente?"__outro":"")):"",cMatOutro:p.tipo==="cisterna"&&!(p.carga&&p.carga.materialId)?(p.carga&&p.carga.descricao)||"":"",cHoraCarga:p.horaCarga||"",cJanela:p.janelaDescarga||"",localCarga:p.localCarga||"",localDescarga:p.localDescarga||"",coordCarga:p.coordCarga||"",coordDescarga:p.coordDescarga||"",pretendidaEm:toInput(p.pretendidaEm),pretendidaEm_semHora:!!p.pretendidaSemHora,periodoInicio_semHora:!!(p.periodoSemHora&&p.periodoSemHora.inicio),periodoFim_semHora:!!(p.periodoSemHora&&p.periodoSemHora.fim),instrucoes:p.instrucoes||"",restricoes:p.restricoes||"",anexos:[...(p.anexos||[])],paraAprovacao:p.estado==="Devolvido para correção"||p.estado==="Pendente de aprovação"||!!p.paraAprovacao};
-    S.form._auto={c:S.form.localCarga,d:S.form.localDescarga};S.modal=null;location.hash="novo";render();},
+    locAssumir(S.form);S.form._auto={c:S.form.localCarga,d:S.form.localDescarga};S.modal=null;location.hash="novo";render();},
   async submeter(a){const[id,mo]=String(a).split("|");A.editar(id);S.form.paraAprovacao=mo==="aprov";await guardarPed(true);},
   decidir(a){const[id,tipo]=a.split("|");S.modal={t:"decisao",id,tipo,f:{prioridade:M.ped[id].prioridade||"normal",nota:"",motivo:""}};render();},
   async doDecisao(next){const m=S.modal,P=M.ped[m.id],f=m.f;if(P.estado!=="Pendente de aprovação"){m.err="Este pedido já foi tratado por outra pessoa.";return render();}
@@ -3850,7 +3875,7 @@ function ipdForm(it){const t=it.tipo;const o=ipdObra(it);const F=novoForm();F.ob
   const ins=[t==="viatura"?ms.map(m=>m.material).filter(Boolean).join("; "):"",it.viatura?`Viatura pedida: ${it.viatura}`:"",it.horaAte&&it.hora?`Até às ${it.hora}`:"",it.requisitante?`Requisitante: ${it.requisitante}`:"",it.contacto?`Contacto na receção: ${it.contacto}`:"",
 it.grupo?`Mesmo frete (${it.grupo}) que outras linhas da importação.`:"",
     ...ms.map(m=>m.obs?(ms.length>1?`${m.material}: ${m.obs}`:m.obs):""),it.alterar?`Altera o pedido de: ${it.alterar}`:"",it.ref?`Origem do pedido: ${it.ref}`:""].filter(Boolean);
-  F.instrucoes=[...new Set(ins)].join("\n");F._ipd=it.id;F._auto={c:F.localCarga,d:F.localDescarga};return F;}
+  F.instrucoes=[...new Set(ins)].join("\n");F._ipd=it.id;if(!NOVO_LAY.includes(t))locAssumir(F);F._auto={c:F.localCarga,d:F.localDescarga};return F;}
 
 /* células de uma linha importada (Data … E-mail de origem): na página Importar e no topo do pedido que se está a validar */
 const IPD_TH=`<th>Data</th><th>Obra/Cliente</th><th>Tipo</th><th>Percurso</th><th>Material e quantidade</th><th>E-mail de origem</th>`;
@@ -4114,11 +4139,17 @@ document.addEventListener("mousedown",e=>{const it=e.target.closest&&e.target.cl
 document.addEventListener("keydown",e=>{const t=e.target;if(!(t.dataset&&t.dataset.sug)||!_sug||_sug.inp!==t)return;const n=_sug.items?_sug.items.length:0;
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(!n)return;_sug.idx=(_sug.idx+(e.key==="ArrowDown"?1:-1)+n)%n;document.querySelectorAll("#sugPop .cbx-it").forEach((x,k)=>x.classList.toggle("on",k===_sug.idx));const on=document.querySelector("#sugPop .on");if(on)on.scrollIntoView({block:"nearest"});}
   else if(e.key==="Enter"&&_sug.idx>=0){e.preventDefault();sugPick(_sug.idx);}else if(e.key==="Escape")sugClose();});
-/* texto livre: se o texto deixar de ser a obra escolhida, as coordenadas preenchidas automaticamente saem; se for igual a uma obra, entram */
-document.addEventListener("change",e=>{const t=e.target;if(!(t.dataset&&t.dataset.sug&&t.dataset.sugc))return;S._sugAuto=S._sugAuto||{};const a=S._sugAuto[t.dataset.b];const v=String(t.value||"").trim();
-  const ex=sugItens("").find(x=>cbxNorm(x.t)===cbxNorm(v));
-  if(ex){setPath(t.dataset.sugc,ex.c||"");S._sugAuto[t.dataset.b]={t:ex.t,c:ex.c||""};render();}
-  else if(a&&v!==a.t&&get(t.dataset.sugc)===a.c){setPath(t.dataset.sugc,"");delete S._sugAuto[t.dataset.b];render();}});
+/* local escrito: se for (ou contiver) uma obra ou local já criado, assume-o com as coordenadas; se deixar de ser, saem as coordenadas automáticas.
+   Escrever outra vez o mesmo texto no mesmo campo mantém o texto tal como está. */
+document.addEventListener("change",e=>{const t=e.target,b=t.dataset&&t.dataset.b;if(!b||!S.form)return;
+  const m=b.match(/^(form(?:\.cExtra\.\d+)?)\.(localCarga|localDescarga)$/),sc=t.dataset.sug&&t.dataset.sugc;if(!m&&!sc)return;
+  const kc=sc||m[1]+(m[2]==="localCarga"?".coordCarga":".coordDescarga");S._sugAuto=S._sugAuto||{};const a=S._sugAuto[b],v=String(t.value||"").trim();
+  const nao=S.form._locNao=S.form._locNao||{},k=b+"|"+locPal(v);let x=locCriado(v);if(x&&!x.exato&&nao[k])x=null;
+  if(x){if(!x.exato)nao[k]=true;if(!x.c&&a&&get(kc)===a.c)setPath(kc,"");
+    if(m)locAplicar(get(m[1]),m[2]==="localCarga"?"c":"d",x);else{setPath(b,x.t);if(x.c)setPath(kc,x.c);}
+    S._sugAuto[b]={t:x.t,c:x.c||""};
+    if(!x.exato)toast(`Local assumido: ${x.t}${x.c?"":" (sem coordenadas na ficha)"}. Se não for este, volte a escrever o que pretende.`);render();}
+  else if(a&&v!==a.t&&a.c&&get(kc)===a.c){setPath(kc,"");delete S._sugAuto[b];render();}});
 window.addEventListener("scroll",()=>{if(_sug&&document.getElementById("sugPop"))sugClose();},{passive:true});
 /* ===== listas com pesquisa (autocomplete) em todos os campos de escolha ===== */
 const CBX_MIN=2;let _cbx=null,_cbxKeep=null;
