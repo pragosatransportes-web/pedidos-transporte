@@ -2043,12 +2043,17 @@ function expPlanoCards(dia,est,todas){const f=S.f.ag,keep={data:f.data,soCargas:
   d.grupos.forEach(g=>g.cards.forEach(c=>{const v=c.v;cards.push({t1:`${v.matricula||v.ident}${v.virtual?" "+v.pm.id:""}   ${vTag(v)}`,t2:[vReboques(v),v.sub?"de "+subPer(v):(v.virtual?v.pm.mot:v.motorista)||"sem motorista"].filter(Boolean).join("  -  "),peds:c.peds.filter(ok),v});}));
   return{dia,cards:todas?cards:cards.filter(c=>c.peds.length)};}
 /* ========== FOLHA DO MOTORISTA (modelo 1 em PDF: uma folha por motorista e dia, para imprimir e entregar) ========== */
-/* encarregado(s) da obra no dia: nas massas/fresagem o do pedido; nos outros o da Programação semanal */
+/* DTO e contacto da ficha da obra (Obras/Clientes). O contacto é texto livre ("nome e telefone"): separa o número; se o nome for de outra pessoa, mostra o texto todo */
+function obraDto(o){if(!o)return [];const RX=/(?:\+|00)?\d(?:[\s.\-]?\d){8,13}/g,lim=t=>String(t||"").replace(RX," ").replace(/\b(tel|telef|telefone|tlm|tlf|telem[oó]vel|contacto)\b\.?:?/gi," ").replace(/\(\s*\)/g," ").replace(/\s+/g," ").replace(/^[\s\-–—·:;,./|]+|[\s\-–—·:;,./|]+$/g,"").trim();
+  const nums=t=>(String(t||"").match(RX)||[]).map(x=>x.trim());const c=String(o.contacto||"").trim(),nD=lim(o.dto),nC=lim(c),nome=nD||nC;if(!nome&&!c)return [];
+  const a=normNome(nD),b=normNome(nC),mesma=!b||!a||a.includes(b)||b.includes(a),n=[...new Set([...nums(o.dto),...nums(c)])];
+  return [{nome:nome?nome+(nD?" (DTO)":""):"",tel:nD&&nums(c).length&&!mesma?c:n.length?n.join(" / "):nD?c:""}];}
+/* encarregado(s) da obra no dia: nas massas/fresagem o do pedido; nos outros o da Programação semanal (folha verde); sem encarregado, o DTO da obra */
 function pedEncs(p,dia){const tel=e=>e?String(e.telemovel||e.extensao||"").trim():"";const m=p.massas;
   if(p.tipo==="massas"&&m&&m.encarregado){const e=M.enc[m.encarregadoId]||(S.d.encarregados||[]).find(x=>PROG.normEnc(x.nome)===PROG.normEnc(m.encarregado));return [{nome:m.encarregado,tel:tel(e)}];}
-  if(!p.obraId)return [];const w=(S.d.programacao||[]).find(x=>x.id===PROG.semKey(dia)),out=new Map();
-  ((w&&w.linhas)||[]).forEach(l=>{if(l.sem||!l.encId||!M.enc[l.encId])return;if(((l.dias||{})[dia]||[]).some(e=>e.tipo==="obra"&&(e.obraId||(obraEstado(e.codigo).o||{}).id)===p.obraId)){const e=M.enc[l.encId];out.set(l.encId,{nome:String(e.nome||"").replace(/\([^)]*\)/g,"").trim(),tel:tel(e)});}});
-  return [...out.values()];}
+  const oid=p.obraId||(obraDeTexto(p.localDescarga)||{}).id;if(!oid)return [];const w=(S.d.programacao||[]).find(x=>x.id===PROG.semKey(dia)),out=new Map();
+  ((w&&w.linhas)||[]).forEach(l=>{if(l.sem||!l.encId||!M.enc[l.encId])return;if(((l.dias||{})[dia]||[]).some(e=>e.tipo==="obra"&&(e.obraId||(obraEstado(e.codigo).o||{}).id)===oid)){const e=M.enc[l.encId];out.set(l.encId,{nome:String(e.nome||"").replace(/\([^)]*\)/g,"").trim(),tel:tel(e)});}});
+  return out.size?[...out.values()]:obraDto(M.obra[oid]);}
 function folhaDesc(p){if(p.tipo==="viatura")return String(p.instrucoes||"").trim();
   if(p.tipo==="maquina")return (p.maquinas||[]).map(m=>m.label||m.num).filter(Boolean).join("\n");
   if(p.tipo==="massas")return massasTxt(p.massas?{...p.massas,encarregado:""}:null);
@@ -2074,8 +2079,8 @@ function folhasDia(D){const G=new Map(),vaz=[];
 /* o que vai ficar em branco nas folhas: aviso na janela de exportação */
 function folhasFalta(de,a,todas){const dias=expDias(de,a);if(!dias.length||dias.length>7)return null;const F={mot:[],desc:[],enc:[],tel:[]};let n=0,sem=0;const nT=x=>x.p.numero||"pedido",add=(k,v)=>{if(!F[k].includes(v))F[k].push(v);};
   dias.forEach(k=>{const D=expPlanoCards(k,EXP_AG,todas);expPlanoCards(k,[...EXP_AG,...EXP_PEND],false).cards.forEach(c=>{if(!c.v&&!c.ext)sem+=c.peds.length;});folhasDia(D).forEach(x=>{n++;if(!x.serv.length)return;if(!x.mot)add("mot",x.via.split(" · ")[0]);x.serv.forEach(y=>{if(!y.desc)add("desc",nT(y));if(!y.enc)add("enc",nT(y));else if(!y.tel)add("tel",y.enc);});});});return{n,sem,F};}
-function folhasFaltaHtml(R){if(!R)return "";const l=(a,t)=>a.length?`<li><b>${t}</b> (${a.length}): ${esc(a.slice(0,8).join(", "))}${a.length>8?"…":""}</li>`:"";const li=l(R.F.mot,"Sem motorista")+l(R.F.desc,"Sem descrição do serviço")+l(R.F.enc,"Sem encarregado da obra")+l(R.F.tel,"Encarregado sem contacto");
-  return `<div class="def">${R.n===1?"Sai 1 folha":`Saem ${R.n} folhas`}, uma por motorista${R.sem?`. ${R.sem===1?"1 pedido sem viatura não tem":R.sem+" pedidos sem viatura não têm"} folha`:""}.</div>${li?`<div class="note warn"><b>Vai ficar em branco nas folhas, para preencher à mão:</b><ul style="margin:4px 0 0;padding-left:18px">${li}</ul><small>O encarregado vem da Programação semanal (Obras/Clientes) e, nas massas, do pedido.</small></div>`:""}`;}
+function folhasFaltaHtml(R){if(!R)return "";const l=(a,t)=>a.length?`<li><b>${t}</b> (${a.length}): ${esc(a.slice(0,8).join(", "))}${a.length>8?"…":""}</li>`:"";const li=l(R.F.mot,"Sem motorista")+l(R.F.desc,"Sem descrição do serviço")+l(R.F.enc,"Sem encarregado nem DTO da obra")+l(R.F.tel,"Sem contacto");
+  return `<div class="def">${R.n===1?"Sai 1 folha":`Saem ${R.n} folhas`}, uma por motorista${R.sem?`. ${R.sem===1?"1 pedido sem viatura não tem":R.sem+" pedidos sem viatura não têm"} folha`:""}.</div>${li?`<div class="note warn"><b>Vai ficar em branco nas folhas, para preencher à mão:</b><ul style="margin:4px 0 0;padding-left:18px">${li}</ul><small>O encarregado vem da Programação semanal e, nas massas, do pedido. Sem encarregado, usa-se o DTO e o contacto da ficha da obra (Obras/Clientes).</small></div>`:""}`;}
 function folhasPdf(doc,L,gerado,L1){const X=12,W=186,FUNDO=280;let y=0,pg=0;const T=(t,x,yy,sz,b,c,o)=>{doc.setFont("helvetica",b?"bold":"normal");doc.setFontSize(sz);doc.setTextColor(c==null?20:c);doc.text(t,x,yy,o);};const quebra=(t,w,sz,b)=>{doc.setFont("helvetica",b?"bold":"normal");doc.setFontSize(sz);return String(t||"").split(/\r?\n/).flatMap(z=>doc.splitTextToSize(L1(z),w));};
   const linha=(x,yy,w)=>{doc.setDrawColor(150);doc.setLineWidth(.2);doc.line(x,yy,x+w,yy);};
   /* etiqueta por cima, valor por baixo; sem valor fica uma linha para escrever à mão */
