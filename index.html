@@ -1789,7 +1789,7 @@ function vAgenda(o={}){const f=S.f.ag;S._fin=!!o.final;S._apr=!!o.apr;S._pre=!!o
   const paQ=String(f.paQ||"").trim();
   const paTodos=ps.filter(p=>["Aprovado","Por agendar"].includes(p.estado));const porAg=paTodos.filter(p=>(!paQ||pedTxtN(p).qInc(normNome(paQ)))&&paOk(p)).sort((a,b)=>{const x=a.periodoInicio||a.pretendidaEm||"",y=b.periodoInicio||b.pretendidaEm||"";if(x!==y){if(!x)return 1;if(!y)return -1;return x<y?-1:1;}return PRIO_ORD[a.prioridade]-PRIO_ORD[b.prioridade];});
   const today=todayKey();let body="",title="";
-  if(o.final&&f.vista==="wa")return `<div class="phead"><div><h1>3 · Planeamento final</h1><p>Avisar cada encarregado das viaturas previstas para as suas obras. Só entram transportes do planeamento final (aprovados ou em execução).</p></div>
+  if(o.final&&f.vista==="wa")return `<div class="phead"><div><h1>3 · Planeamento final</h1><p>Avisar cada encarregado das viaturas previstas para as suas obras; nas obras sem encarregado, avisa-se o DTO. Só entram transportes do planeamento final (aprovados ou em execução).</p></div>
    <div class="row"><div class="tabs" role="tablist">${[["plano","Plano de cargas"],["dia","Dia"],["semana","Semana"],["mes","Mês"],["lista","Lista"],["wa","Avisos WhatsApp"]].map(v=>`<button class="${f.vista===v[0]?"on":""}" data-act="agVista" data-a="${v[0]}">${v[1]}</button>`).join("")}</div>${EXP_BTN}</div></div>${waHtml()}`;
   if(f.vista==="plano"){title="";body=planoHtml();}
   else if(f.vista==="dia"){title=`${DIAS[dow(f.data)]} ${fmtD(f.data)}`;const a=byDay.get(f.data)||[];body=diaHtml();}
@@ -2047,7 +2047,8 @@ function expPlanoCards(dia,est,todas){const f=S.f.ag,keep={data:f.data,soCargas:
 function obraDto(o){if(!o)return [];const RX=/(?:\+|00)?\d(?:[\s.\-]?\d){8,13}/g,lim=t=>String(t||"").replace(RX," ").replace(/\b(tel|telef|telefone|tlm|tlf|telem[oó]vel|contacto)\b\.?:?/gi," ").replace(/\(\s*\)/g," ").replace(/\s+/g," ").replace(/^[\s\-–—·:;,./|]+|[\s\-–—·:;,./|]+$/g,"").trim();
   const nums=t=>(String(t||"").match(RX)||[]).map(x=>x.trim());const c=String(o.contacto||"").trim(),nD=lim(o.dto),nC=lim(c),nome=nD||nC;if(!nome&&!c)return [];
   const a=normNome(nD),b=normNome(nC),mesma=!b||!a||a.includes(b)||b.includes(a),n=[...new Set([...nums(o.dto),...nums(c)])];
-  return [{nome:nome?nome+(nD?" (DTO)":""):"",tel:nD&&nums(c).length&&!mesma?c:n.length?n.join(" / "):nD?c:""}];}
+  return [{nome:nome?nome+(nD?" (DTO)":""):"",tel:nD&&nums(c).length&&!mesma?c:n.length?n.join(" / "):nD?c:"",
+    wa:(()=>{const mv=L=>L.find(x=>/^3519\d{8}$/.test(waTel(x)))||L.find(x=>{const d=waTel(x);return d.length>9&&!d.startsWith("351");})||"";const outro=nD&&!mesma&&!mv(nums(o.dto))&&mv(nums(c));return outro?{nome:nC,tel:outro,dto:false}:{nome,tel:mv(n),dto:!!nD};})()}];}
 /* encarregado(s) da obra no dia: nas massas/fresagem o do pedido; nos outros o da Programação semanal (folha verde); sem encarregado, o DTO da obra */
 function pedEncs(p,dia){const tel=e=>e?String(e.telemovel||e.extensao||"").trim():"";const m=p.massas;
   if(p.tipo==="massas"&&m&&m.encarregado){const e=M.enc[m.encarregadoId]||(S.d.encarregados||[]).find(x=>PROG.normEnc(x.nome)===PROG.normEnc(m.encarregado));return [{nome:m.encarregado,tel:tel(e)}];}
@@ -2546,7 +2547,7 @@ async function importProgFile(file){const fs=await lerXlsx(file);let r=null;for(
   r.semanas.forEach(s=>s.linhas.forEach(l=>{if(l.sem||vistos.has(l.nome))return;const m=PROG.matchEnc(l.nome,encs);vistos.set(l.nome,{nome:l.nome,tag:l.tag,cands:m.cands,enc:m.id||"__novo"});}));
   S.impProg={nome:file.name,semanas:r.semanas,sel:Object.fromEntries(r.semanas.map(s=>[s.key,true])),nomes:[...vistos.values()]};S.modal={t:"impProg"};render();}
 /* ========== AVISOS WHATSAPP: viaturas previstas para as obras de cada encarregado (dia seguinte) ==========
-   Programação semanal (encarregado → obras do dia) × pedidos agendados nesse dia para essas obras.
+   Programação semanal (encarregado → obras do dia) × pedidos agendados nesse dia para essas obras; obra sem encarregado → DTO da ficha.
    Envio manual: o botão abre o WhatsApp com o número e o texto prontos; fica registado em programacao/{semana}.avisos[dia][encId]. */
 function waDiaDef(){let k=addDays(todayKey(),1);if(dow(k)===6)k=addDays(k,1);return k;}
 function waPedsDia(dia){return S.d.pedidos.filter(p=>["Agendado","Em execução"].includes(p.estado)&&p.obraId&&diasDoPedido(p).includes(dia)).sort((a,b)=>String(a.previstoInicio).localeCompare(String(b.previstoInicio)));}
@@ -2560,12 +2561,15 @@ function waDados(dia){const w=(S.d.programacao||[]).find(x=>x.id===PROG.semKey(d
     const x=encs.get(l.encId)||{enc:M.enc[l.encId],obras:[]};es.forEach(e=>{const oid=e.obraId||(obraEstado(e.codigo).o||{}).id||null;if(x.obras.some(o=>o.oid===oid&&o.cod===e.codigo))return;
       x.obras.push({oid,cod:e.codigo,nome:oid&&M.obra[oid]?M.obra[oid].nome:e.nome,peds:oid?(porObra.get(oid)||[]):[]});if(oid)cobertas.add(oid);});encs.set(l.encId,x);});
   const lista=[...encs.entries()].map(([id,x])=>({id,...x,n:x.obras.reduce((s,o)=>s+o.peds.length,0)})).filter(x=>x.enc).sort((a,b)=>(b.n>0)-(a.n>0)||String(a.enc.nome).localeCompare(String(b.enc.nome),"pt"));
-  const semEnc=[...porObra.entries()].filter(([oid])=>!cobertas.has(oid)).map(([oid,ps])=>({o:M.obra[oid],peds:ps}));
+  /* obras com viaturas e sem encarregado na folha verde: avisa-se o DTO da ficha da obra (o mesmo DTO com várias obras recebe uma só mensagem) */
+  const semEnc=[],dtos=new Map();porObra.forEach((ps,oid)=>{if(cobertas.has(oid))return;const o=M.obra[oid],d=(obraDto(o)[0]||{}).wa;if(!d||(!d.nome&&!d.tel)){semEnc.push({o,peds:ps});return;}
+    const k="dto_"+(normNome(d.nome)+"_"+waTel(d.tel)).replace(/[^a-z0-9]+/g,"_");const x=dtos.get(k)||{id:k,dto:true,papel:d.dto?"DTO":"Contacto da obra",enc:{nome:d.nome,telemovel:d.tel},obras:[],n:0};x.obras.push({oid,cod:o.codigo,nome:o.nome,peds:ps});x.n+=ps.length;dtos.set(k,x);});
+  const nEnc=lista.filter(x=>x.n).length;lista.splice(nEnc,0,...[...dtos.values()].sort((a,b)=>String(a.enc.nome).localeCompare(String(b.enc.nome),"pt")));
   return{w,lista,semEnc,avisos:(w&&w.avisos&&w.avisos[dia])||{}};}
 function waMsg(x,dia){const nm=String(x.enc.nome||"").replace(/\([^)]*\)/g,"").trim();const DS=["segunda","terça","quarta","quinta","sexta","sábado","domingo"];
   const ln=p=>{const v=waViatura(p),c=pedCPQ(p),h=itemTxt(p,dia).h;return `• ${h} – ${[v.mat,v.tipo?`(${v.tipo})`:""].filter(Boolean).join(" ")}${v.mot?` – ${v.mot}`:""}${c.prod?` – ${c.prod}${c.qtd?" · "+c.qtd:""}`:""}`;};
   const blocos=x.obras.map(o=>`*${o.nome}${o.cod?` (#${o.cod})`:""}*\n${o.peds.length?o.peds.map(ln).join("\n"):"• Sem viaturas previstas."}`);
-  return `Olá ${nm},\nViaturas previstas para ${DS[dow(dia)]}, ${dia.slice(8)}/${dia.slice(5,7)}:\n\n${blocos.join("\n\n")}\n\nLogística CPSA`;}
+  return `Olá${nm?" "+nm:""},\nViaturas previstas para ${DS[dow(dia)]}, ${dia.slice(8)}/${dia.slice(5,7)}:\n\n${blocos.join("\n\n")}\n\nLogística CPSA`;}
 const waTel=t=>{const d=String(t||"").replace(/\D/g,"").replace(/^00/,"");return d.length===9?"351"+d:d;};
 function waHtml(){if(!S.f.obras.waDia)S.f.obras.waDia=waDiaDef();const dia=S.f.obras.waDia;const D=waDados(dia);
   const head=`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="filters" style="margin:0">${fld("f.obras.waDia","Dia dos transportes",{type:"date"})}</div>
@@ -2573,12 +2577,12 @@ function waHtml(){if(!S.f.obras.waDia)S.f.obras.waDia=waDiaDef();const dia=S.f.o
   if(!D.w)return head+`<div class="empty"><b>Não há programação semanal para ${fmtD(dia)}.</b><br>Importe a semana em “Programação semanal”.</div>`;
   const env=Object.keys(D.avisos).length;
   const card=x=>{const a=D.avisos[x.id],tel=x.enc.telemovel,msg=waMsg(x,dia);
-    return `<article class="panel wa ${x.n?"":"vz"}"><div class="ph"><div><b>${esc(x.enc.nome)}</b> ${tel?`<small class="num muted">${esc(tel)}</small>`:'<span class="chip c-bad">sem telemóvel</span>'}<br><small class="muted">${x.obras.map(o=>esc(o.nome)+(o.cod?" #"+esc(o.cod):"")).join(" · ")}</small></div>
-      <div class="row">${a?`<span class="chip c-ok">Enviado ${fmtT(a.em)}</span>`:""}${tel?`<button class="btn sm ${a||!x.n?"":"pri"}" data-act="waEnv" data-a="${esc(x.id)}">${a?"Reenviar":"Enviar WhatsApp"}</button>`:`<button class="btn sm" data-act="enc" data-a="${esc(x.id)}">Pôr telemóvel</button>`}</div></div>
+    return `<article class="panel wa ${x.n?"":"vz"}"><div class="ph"><div><b>${esc(x.enc.nome||"Sem nome")}</b> ${x.dto?`<span class="chip c-info" title="A obra não tem encarregado na folha verde deste dia">${x.papel}</span> `:""}${tel?`<small class="num muted">${esc(tel)}</small>`:'<span class="chip c-bad">sem telemóvel</span>'}<br><small class="muted">${x.obras.map(o=>esc(o.nome)+(o.cod?" #"+esc(o.cod):"")).join(" · ")}</small></div>
+      <div class="row">${a?`<span class="chip c-ok">Enviado ${fmtT(a.em)}</span>`:""}${tel?`<button class="btn sm ${a||!x.n?"":"pri"}" data-act="waEnv" data-a="${esc(x.id)}">${a?"Reenviar":"Enviar WhatsApp"}</button>`:x.dto?`<button class="btn sm" data-act="obra" data-a="${esc(x.obras[0].oid)}">Pôr contacto na obra</button>`:`<button class="btn sm" data-act="enc" data-a="${esc(x.id)}">Pôr telemóvel</button>`}</div></div>
       <pre class="wa-msg">${esc(msg)}</pre></article>`;};
-  return head+`<p class="muted" style="margin:6px 0">${fmtD(dia)} · ${D.lista.length} encarregado(s) em obra · ${D.lista.filter(x=>x.n).length} com viaturas · ${env} avisado(s)</p>
-   ${D.semEnc.length?`<div class="note warn"><b>Obras com viaturas e sem encarregado na programação:</b> ${D.semEnc.map(s=>`${esc(s.o?s.o.codigo+" · "+s.o.nome:"Obra")} (${s.peds.length})`).join(" · ")}</div>`:""}
-   ${D.lista.length?`<div class="wa-grid">${D.lista.map(card).join("")}</div>`:`<div class="empty">Nenhum encarregado com obra atribuída neste dia.</div>`}`;}
+  return head+`<p class="muted" style="margin:6px 0">${fmtD(dia)} · ${D.lista.filter(x=>!x.dto).length} encarregado(s) em obra · ${D.lista.filter(x=>x.dto).length} DTO de obras sem encarregado · ${D.lista.filter(x=>x.n).length} com viaturas · ${env} avisado(s)</p>
+   ${D.semEnc.length?`<div class="note warn"><b>Obras com viaturas, sem encarregado na programação e sem DTO na ficha:</b> ${D.semEnc.map(s=>`${esc(s.o?s.o.codigo+" · "+s.o.nome:"Obra")} (${s.peds.length})`).join(" · ")}</div>`:""}
+   ${D.lista.length?`<div class="wa-grid">${D.lista.map(card).join("")}</div>`:`<div class="empty">Nenhum encarregado ou DTO a avisar neste dia.</div>`}`;}
 /* ========== obras duplicadas (mesmo código): juntar num só registo ========== */
 const OBRA_CAMPOS=[["nome",o=>o.nome],["cliente",o=>o.cliente],["morada",o=>o.morada],["coordenadas",o=>o.localizacao||o.lat!=null],["zona",o=>o.zonaId],["gestor",o=>o.gestorId],["contacto",o=>o.contacto],["início",o=>o.inicio],["fim",o=>o.fim],["observações",o=>o.obs],["DTO",o=>o.dto]];
 const obraCod=o=>String(o.codigo||"").trim().toLowerCase().replace(/\s+/g,"");
