@@ -312,7 +312,7 @@
     <div class="flex between"><h2 style="margin:0">Conjuntos Trator + Porta-Máquinas</h2><button class="btn mini" id="btnAddPM">+ Conjunto</button></div>
     <div class="scrollx"><table id="pmTable"><thead><tr><th>ID</th><th>Trator</th><th>Porta-Máquinas</th><th>Motorista</th><th>Descrição</th><th>Tara conj. (kg)</th><th>Cap. útil (kg)</th><th>Estrado útil (m)</th><th title="Comprimento total de carga = estrado + pescoço + balanço admissível. É este o valor usado para decidir se uma máquina cabe.">Comp. carga total (m)</th><th></th></tr></thead><tbody></tbody></table></div>
     <p class="small muted">O <b>Estrado útil</b> é a zona plana baixa; o <b>Comprimento de carga total</b> inclui o pescoço e o balanço admissível — é este que o motor usa para saber se uma máquina cabe (uma máquina longa pode sobrepor-se ao pescoço/rampas).</p>
-    <p class="small muted">Todos os campos são editáveis (clique para escrever). Use <b>+ Conjunto</b> para acrescentar linhas e ✕ para remover. O ID (ex.: PM01) identifica o conjunto no histórico e nas simulações.</p>
+    <p class="small muted">Todos os campos são editáveis (clique para escrever). Use <b>+ Conjunto</b> para acrescentar linhas e ✕ para remover. Para trocar dois IDs, escreva num conjunto o ID do outro e confirme: os serviços agendados e o histórico acompanham a matrícula.</p>
   </div>
   <div class="card">
     <h2>🎯 Conjugações guardadas (preferências de conjunto)</h2>
@@ -598,9 +598,9 @@ const MODEL_OVERRIDES=PMR.MODEL_OVERRIDES;
 /* ================= DEFAULT PM SETS ================= */
 const DEFAULT_PM = [
   {id:'PM01',trator:'BG-52-ZE',pm:'AV-55672',mot:'Vitor Januário',desc:'Volvo FH750 · conjunto pesado (excecional)',tara:26000,cap:64700,deck:13.6,compTot:13.6},
-  {id:'PM02',trator:'BE-09-MB',pm:'SE-1082',mot:'',desc:'Semirreboque SE-1082 · AET 44t · (confirmar modelo do trator)',tara:16000,cap:44000,deck:10.5,compTot:12.25},
+  {id:'PM04',trator:'BE-09-MB',pm:'SE-1082',mot:'',desc:'Semirreboque SE-1082 · AET 44t · (confirmar modelo do trator)',tara:16000,cap:44000,deck:10.5,compTot:12.25},
   {id:'PM03',trator:'BE-10-MB',pm:'L-154494',mot:'Davide Nunes',desc:'Volvo FH500 · AET 44t',tara:15000,cap:44000,deck:12.6,compTot:12.6},
-  {id:'PM04',trator:'94-TA-46',pm:'SA-4378',mot:'Amilcar Carreira',desc:'Nooteboom OSDS-48-03(EB) · rebaixado 3 eixos (PMA 48t) · AET 44t',tara:22437,cap:44000,deck:9.25,compTot:12.25}
+  {id:'PM02',trator:'94-TA-46',pm:'SA-4378',mot:'Amilcar Carreira',desc:'Nooteboom OSDS-48-03(EB) · rebaixado 3 eixos (PMA 48t) · AET 44t',tara:22437,cap:44000,deck:9.25,compTot:12.25}
 ];
 
 /* ================= DEFAULT GROUPS ================= */
@@ -655,6 +655,7 @@ function legalAt(d){
 /* ================= STATE / STORAGE ================= */
 const LS='cpsa_smartlog_v1';
 let ST = load();
+function pmOrd(a,b){return String(a.id).localeCompare(String(b.id),'pt',{numeric:true});}
 function load(src){
   let d={};
   if(src) d=src; else try{ d=JSON.parse(localStorage.getItem(LS))||{}; }catch(e){}
@@ -729,11 +730,14 @@ function load(src){
     s.pmMig=8;
     try{ localStorage.setItem(LS, JSON.stringify(s)); }catch(e){}
   }
+  s.pm.sort(pmOrd);
   return s;
 }
 function seedHistory(force){
   if(force){ ST.fretes=ST.fretes.filter(f=>f.src!=='hist'); }
-  ST.fretes = SEED_FRETES.map(f=>Object.assign({src:'hist'},f)).concat(ST.fretes);
+  /* o histórico de origem usa a numeração antiga: segue a matrícula do trator para o ID atual */
+  const OR={PM01:'BG-52-ZE',PM02:'BE-09-MB',PM03:'BE-10-MB',PM04:'94-TA-46'}, at=id=>{const p=ST.pm.find(x=>x.trator===OR[id]);return p?p.id:id;};
+  ST.fretes = SEED_FRETES.map(f=>Object.assign({src:'hist'},f,{pm:at(f.pm)})).concat(ST.fretes);
   ST.seeded=true; save();
 }
 /* Dados partilhados por todos os utilizadores (capacidade db, coleção «sl»).
@@ -1956,14 +1960,26 @@ function renderPM(){
 function setPMId(i,v){
   v=(v||'').trim(); const old=ST.pm[i].id;
   if(!v){ alert('O ID não pode ficar vazio.'); renderPM(); return; }
-  if(ST.pm.some((p,j)=>j!==i&&p.id===v)){ alert('Já existe um conjunto com o ID «'+v+'».'); renderPM(); return; }
-  ST.pm[i].id=v;
-  if(old!==v){ // manter coerência das referências existentes
-    ST.fretes.forEach(f=>{ if(f.pm===old)f.pm=v; });
-    ST.prefs.forEach(pr=>{ pr.allow=pr.allow.map(id=>id===old?v:id); });
-  }
-  save(); renderPM(); renderPrefs();
+  if(old===v)return;
+  const k=ST.pm.findIndex((p,j)=>j!==i&&p.id===v);
+  if(k>=0){ renderPM(); const a=ST.pm[i],b=ST.pm[k];
+    return askConfirm('O ID '+v+' já é do '+b.trator+'. Trocar os dois?\n\n• '+a.trator+' passa de '+old+' para '+v+'\n• '+b.trator+' passa de '+v+' para '+old+'\n\nOs serviços agendados, o histórico e a disponibilidade acompanham cada viatura.',()=>pmRenum({[old]:v,[v]:old})); }
+  pmRenum({[old]:v});
 }
+/* muda os IDs em tudo o que os refere (histórico, conjugações guardadas e plano em curso) */
+function pmRenum(T){
+  const n=id=>T[id]||id, ch=o=>Object.fromEntries(Object.entries(o||{}).map(([a,b])=>[n(a),b]));
+  ST.pm.forEach(p=>{p.id=n(p.id);}); ST.pm.sort(pmOrd);
+  ST.fretes.forEach(f=>{f.pm=n(f.pm);});
+  ST.prefs.forEach(pr=>{pr.allow=pr.allow.map(n);});
+  Object.keys(MOV).forEach(x=>{MOV[x]=n(MOV[x]);});
+  const vo=[...VOLTA].map(n); VOLTA.clear(); vo.forEach(x=>VOLTA.add(x));
+  PED.disp=ch(PED.disp); PED.ocup=ch(PED.ocup);
+  save(); renderPM(); renderPrefs(); renderFretes(); pmAtualiza();
+}
+/* o Planeamento de rotas acompanha logo o que se altera nos conjuntos */
+function pmAtualiza(){ renderDisp(); renderSemDisp(); if(PLAN) planRoutes(); }
+document.getElementById('pmTable').addEventListener('change',()=>setTimeout(pmAtualiza,0));
 function delPM(i){
   const p=ST.pm[i]; if(!p)return;
   askConfirm('Remover o conjunto '+p.id+' ('+p.trator+' + '+p.pm+')?',()=>delPM_go(i));
@@ -1973,13 +1989,13 @@ function delPM_go(i){
   ST.pm.splice(i,1);
   ST.prefs.forEach(pr=>{ pr.allow=pr.allow.filter(id=>id!==p.id); });
   ST.prefs=ST.prefs.filter(pr=>pr.allow.length);
-  save(); renderPM(); renderPrefs();
+  save(); renderPM(); renderPrefs(); pmAtualiza();
 }
 function addPM(){
   let n=1; const ids=new Set(ST.pm.map(p=>p.id));
   while(ids.has('PM'+String(n).padStart(2,'0')))n++;
-  ST.pm.push({id:'PM'+String(n).padStart(2,'0'),trator:'',pm:'',mot:'',desc:'',tara:15000,cap:20000,deck:9.5,compTot:9.5});
-  save(); renderPM();
+  ST.pm.push({id:'PM'+String(n).padStart(2,'0'),trator:'',pm:'',mot:'',desc:'',tara:15000,cap:20000,deck:9.5,compTot:9.5}); ST.pm.sort(pmOrd);
+  save(); renderPM(); pmAtualiza();
 }
 function renderLegal(){
   const L=ST.legal;const F=[
@@ -2015,7 +2031,7 @@ document.getElementById('chainKm').onchange=e=>{ST.chainKm=+e.target.value;save(
 document.getElementById('deckH').onchange=e=>{ST.deckH=+e.target.value;save();renderLoad();};
 document.getElementById('baseL').onchange=e=>{ST.baseL=+e.target.value;save();renderLoad();};
 document.getElementById('loadGap').onchange=e=>{ST.loadGap=+e.target.value;save();renderLoad();};
-document.getElementById('btnResetPM').onclick=()=>{askConfirm('Repor os 4 conjuntos oficiais da frota?\n\n• PM01: BG-52-ZE + AV-55672\n• PM02: BE-09-MB + SE-1082\n• PM03: BE-10-MB + L-154494\n• PM04: 94-TA-46 + SA-4378 (Nooteboom)\n\nMantém o histórico de fretes, specs e conjugações. Só perde ajustes manuais de tara/capacidade nos conjuntos.',()=>{ST.pm=JSON.parse(JSON.stringify(DEFAULT_PM));save();renderPM();renderPrefs();alert('Conjuntos repostos. O histórico do SE-1082 volta a ficar no PM02 e o SA-4378 (PM04) fica com as características corretas.');});};
+document.getElementById('btnResetPM').onclick=()=>{askConfirm('Repor os 4 conjuntos oficiais da frota?\n\n• PM01: BG-52-ZE + AV-55672\n• PM02: 94-TA-46 + SA-4378 (Nooteboom)\n• PM03: BE-10-MB + L-154494\n• PM04: BE-09-MB + SE-1082\n\nMantém o histórico de fretes, specs e conjugações. Só perde ajustes manuais de tara/capacidade nos conjuntos.',()=>{ST.pm=JSON.parse(JSON.stringify(DEFAULT_PM)).sort(pmOrd);save();renderPM();renderPrefs();alert('Conjuntos repostos.');});};
 document.getElementById('btnResetSpecs').onclick=()=>{askConfirm('Repor todos os pesos/dimensões estimados?',()=>{ST.specs={};save();renderCat();});};
 document.getElementById('btnReseed').onclick=()=>{askConfirm('Recarregar os 400 fretes do histórico? (substitui os fretes marcados «hist»; mantém os que registou manualmente)',()=>{seedHistory(true);renderFretes();renderDash();alert('Histórico recarregado.');});};
 document.getElementById('btnWipe').onclick=()=>{askConfirm('Apagar TODOS os dados partilhados (fretes, pesos/dimensões, grupos, parâmetros)? A alteração vale para todos os utilizadores.',()=>{replaceState({});alert('Dados apagados.');});};
@@ -2042,7 +2058,7 @@ document.getElementById('fileAll').onchange=e=>{
 };
 function replaceState(d){ const n=load(d); Object.keys(ST).forEach(k=>delete ST[k]); Object.assign(ST,n); save(); renderAll(); }
 function renderAll(){
-  try{initClasses();renderSel();renderMselList();renderGrpQuick();renderCat();renderGroups();renderPM();renderPrefs();renderLegal();renderLocais();renderFretes();refreshDatalists();renderReqTable();renderDisp();}catch(e){console.error(e);}
+  try{initClasses();renderSel();renderMselList();renderGrpQuick();renderCat();renderGroups();renderPM();renderPrefs();renderLegal();renderLocais();renderFretes();refreshDatalists();renderReqTable();renderDisp();if(PLAN)planRoutes();}catch(e){console.error(e);}
   if(document.getElementById('dash').classList.contains('active')) try{renderDash();}catch(_){}
   if(window.mvRender) window.mvRender();
 }

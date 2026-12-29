@@ -683,21 +683,30 @@ const S={pedAgr:(()=>{try{return localStorage.getItem("cpsa_pedagr")!=="0";}catc
 let db=null,U=null,DL=null,AS=null,M={};
 
 function CFG(){const c=S.d.cfg.find(x=>x.id==="geral")||{};return {...CFG_DEF,...c};}
-function buildMaps(){buildPS();(S.d.pedidos||[]).forEach(p=>{if(p.tipo==="fornecedor"&&p.fornecedorNome&&parseCoords(p.localCarga)){if(!parseCoords(p.coordCarga))p.coordCarga=p.localCarga;p.localCarga=p.fornecedorNome;}});const by=a=>Object.fromEntries(a.map(x=>[x.id,x]));
+function buildMaps(){buildPS();(S.d.pedidos||[]).forEach(pmFix);(S.d.pedidos||[]).forEach(p=>{if(p.tipo==="fornecedor"&&p.fornecedorNome&&parseCoords(p.localCarga)){if(!parseCoords(p.coordCarga))p.coordCarga=p.localCarga;p.localCarga=p.fornecedorNome;}});const by=a=>Object.fromEntries(a.map(x=>[x.id,x]));
   M={cat:by(S.d.categorias),eq:by(S.d.equipamentos),mat:by(S.d.materiais),zona:by(S.d.zonas),obra:by(S.d.obras),via:by(viaturasAll()),tr:by(S.d.transportadoras),forn:by(S.d.fornecedores),gest:by(S.d.gestores),conv:by(S.d.convites),cli:by(S.d.clientes||[]),enc:by(S.d.encarregados||[]),user:by(S.d.utilizadores),ped:by(S.d.pedidos)};}
 /* ========== planeamento de máquinas: estado partilhado e regras (mesmas do planeador) ========== */
 let PS={ok:false,pm:[],legal:{},deckH:1.05,loadGap:0.5,prefs:[],locais:[],roadFactor:1.3,velLimite:80,velReducao:40,condMaxDia:9,pausaApos:4.5,pausaDur:0.75,tManobra:2,groups:[],specs:{},eqLoc:{},req:[],fretes:[]};
 function buildPS(){const sl=Object.fromEntries(S.d.sl.map(d=>[d.id,d]));const c=sl.config||null,g=k=>c&&c[k]!=null?c[k]:null;const R=window.PMR||{DEFAULT_LEGAL:{}};const fr=[];
   if(c)for(let i=0;i<(c.fretesChunks||1);i++){const x=sl["fretes"+i];if(x&&Array.isArray(x.v))fr.push(...x.v);}
-  PS={ok:!!c&&!!window.PMR,pm:g("pm")||[],legal:{...R.DEFAULT_LEGAL,...(g("legal")||{})},deckH:g("deckH")??1.05,loadGap:g("loadGap")??0.5,prefs:g("prefs")||[],locais:g("locais")||[],roadFactor:g("roadFactor")??1.3,
+  PS={ok:!!c&&!!window.PMR,pm:(g("pm")||[]).slice().sort((a,b)=>String(a.id).localeCompare(String(b.id),"pt",{numeric:true})),legal:{...R.DEFAULT_LEGAL,...(g("legal")||{})},deckH:g("deckH")??1.05,loadGap:g("loadGap")??0.5,prefs:g("prefs")||[],locais:g("locais")||[],roadFactor:g("roadFactor")??1.3,
     velLimite:g("velLimite")??80,velReducao:g("velReducao")??40,condMaxDia:g("condMaxDia")??9,pausaApos:g("pausaApos")??4.5,pausaDur:g("pausaDur")??0.75,tManobra:g("tManobra")??2,groups:g("groups")||[],
     specs:(sl.specs&&sl.specs.v)||{},eqLoc:(sl.eqloc&&sl.eqloc.v)||{},req:(sl.req&&Array.isArray(sl.req.v))?sl.req.v:[],fretes:fr};}
+/* O ID de um conjunto (PM01…) pode mudar nos Parâmetros; o que identifica a viatura é a matrícula do trator.
+   pmFix: um serviço agendado segue a matrícula com que foi agendado, mesmo que o ID do conjunto tenha mudado.
+   pmGet/pmKey: zona, oficina e ponto de partida guardam-se por matrícula; os registos antigos, por ID, lêem-se pela numeração original. */
+const PM_ORIG={PM01:"BG52ZE",PM02:"BE09MB",PM03:"BE10MB",PM04:"94TA46"};
+function pmFix(p){const r=p&&p.recurso,v=String(r&&r.viaturaId||"");if(!v.startsWith("pm:"))return p;const k=placaN(r.matricula);if(!k)return p;
+  const a=PS.pm.find(x=>"pm:"+x.id===v);if(a&&placaN(a.trator)===k)return p;const b=PS.pm.filter(x=>placaN(x.trator)===k);if(b.length===1)p.recurso={...r,viaturaId:"pm:"+b[0].id};return p;}
+const pmKey=p=>placaN(p.trator)||p.id;
+function pmGet(map,p){const k=placaN(p.trator);if(k&&map[k]!==undefined)return map[k];const a=k&&Object.keys(PM_ORIG).find(i=>PM_ORIG[i]===k);if(a)return map[a];
+  const o=PM_ORIG[p.id];return o&&PS.pm.some(x=>placaN(x.trator)===o)?undefined:map[p.id];}
 /* oficinas de um conjunto porta-máquinas: as do trator, se estiver na Frota própria; senão as guardadas em sl/pmdisp */
 const placaN=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
 const pmTrator=p=>placaN(p.trator)?S.d.viaturas.find(v=>placaN(v.matricula)===placaN(p.trator))||null:null;
 const pmOfis=()=>{const d=(S.d.sl||[]).find(x=>x.id==="pmdisp");return d&&d.v||{};};
-function pmDisp(p){const t=pmTrator(p);return t?{disponibilidade:t.disponibilidade||"disponivel",oficinas:t.oficinas||[]}:{oficinas:pmOfis()[p.id]||[]};}
-async function ofiGrava(v,arr){if(v.virtual){const t=pmTrator(v.pm);if(!t){await db.doc("sl/pmdisp").set({v:{...pmOfis(),[v.pm.id]:arr}});const d=S.d.sl.find(x=>x.id==="pmdisp");if(d)d.v={...(d.v||{}),[v.pm.id]:arr};return;}v=t;}
+function pmDisp(p){const t=pmTrator(p);return t?{disponibilidade:t.disponibilidade||"disponivel",oficinas:t.oficinas||[]}:{oficinas:pmGet(pmOfis(),p)||[]};}
+async function ofiGrava(v,arr){if(v.virtual){const t=pmTrator(v.pm);if(!t){await db.doc("sl/pmdisp").set({v:{...pmOfis(),[pmKey(v.pm)]:arr}});const d=S.d.sl.find(x=>x.id==="pmdisp");if(d)d.v={...(d.v||{}),[pmKey(v.pm)]:arr};return;}v=t;}
   await db.doc("viaturas/"+v.id).update({oficinas:arr,alteradoEm:nowISO(),alteradoPor:S.me.id});v.oficinas=arr;}
 function viaturasAll(){return S.d.viaturas.concat(PS.pm.map(p=>({id:"pm:"+p.id,ident:`${p.id} · Porta-máquinas`,matricula:p.trator||"",equipamentoId:"porta-maquinas",disponibilidade:"disponivel",motorista:p.mot||"",obs:p.desc||"",ativo:true,virtual:true,pm:p,...pmDisp(p)}))).concat(subViaturas());}
 /* Carros subcontratados: cada contrato (transportador + período de/a) dá N carros, sem matrícula nem motorista. sub:true distingue-os da frota própria */
@@ -753,7 +762,8 @@ function locResolve(name){const c=parseCoords(name);if(c)return c;const n=normLo
   if(!hit)hit=PS.locais.find(l=>l.nome&&normLoc(l.nome).length>=3&&(n.includes(normLoc(l.nome))||normLoc(l.nome).includes(n)));if(!(hit&&hit.lat!=null)){const o=S.d.obras.find(o=>o.lat!=null&&(normLoc(obraLocal(o))===n||normLoc(o.nome)===n||normLoc(o.codigo)===n||normLoc(o.codigo+" · "+o.nome)===n));if(o)return{lat:o.lat,lon:o.lon,nome:o.nome};}return(hit&&hit.lat!=null&&hit.lon!=null)?hit:null;}
 function haversine(a,b){const R=6371,r=x=>x*Math.PI/180;const dLat=r(b.lat-a.lat),dLon=r(b.lon-a.lon);const s=Math.sin(dLat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(s));}
 /* ===== Rotas: ponto de partida → carga → descarga (mapa OpenStreetMap, rotas OSRM, tempos pelo motor do planeador) ===== */
-function partidaDefault(vid){const d=(S.d.partidas||[]).find(x=>x.id===String(vid||"").replace(/[^A-Za-z0-9_\-.~:@+]/g,"_"));if(d&&d.v)return d.v;const v=M.via[vid];const zn=v?M.zona[vZona(v)]?.nome:"";const sd=zn&&sedesCfg().find(x=>normNome(x.nome)===normNome(zn));return sd?"s:"+sd.nome:"s:"+(CFG().sedePadrao||"Tojal");}
+const partId=vid=>{const p=String(vid||"").startsWith("pm:")&&PS.pm.find(x=>"pm:"+x.id===vid);return String(p?"pm:"+pmKey(p):vid||"").replace(/[^A-Za-z0-9_\-.~:@+]/g,"_");};
+function partidaDefault(vid){const _p=String(vid||"").startsWith("pm:")&&PS.pm.find(x=>"pm:"+x.id===vid),L=S.d.partidas||[];const d=_p?pmGet(Object.fromEntries(L.filter(x=>x.id.startsWith("pm:")).map(x=>[x.id.slice(3),x])),_p):L.find(x=>x.id===partId(vid));if(d&&d.v)return d.v;const v=M.via[vid];const zn=v?M.zona[vZona(v)]?.nome:"";const sd=zn&&sedesCfg().find(x=>normNome(x.nome)===normNome(zn));return sd?"s:"+sd.nome:"s:"+(CFG().sedePadrao||"Tojal");}
 function rotaPedido(P,partidaV,partidaCoord,cb){const G={tipo:P.tipo,localCarga:P.localCarga,coordCarga:P.coordCarga,localDescarga:P.localDescarga,coordDescarga:P.coordDescarga,tCarga:P.tempoCargaMin??CFG().tCargaMin,tDescarga:P.tempoDescargaMin??CFG().tDescargaMin,partida:partidaV,partidaCoord};return rotaCalc(G,{cb});}
 /* Regresso à sede no fim do serviço: condução desde o local da obra/descarga até à sede escolhida */
 function sedeRegDefault(F){const p=F.partida||"";if(p.startsWith("s:"))return p.slice(2);const d=F.viaturaId?partidaDefault(F.viaturaId):"";return d.startsWith("s:")?d.slice(2):(CFG().sedePadrao||"Tojal");}
@@ -1046,7 +1056,7 @@ function undoBtn(){const u=UNDO[UNDO.length-1];return `<button class="btn" data-
 
 /* ========== indicadores ========== */
 function scope(){return S.d.pedidos.filter(p=>!p.arquivado&&p.numero&&pedidoVisivel(p));}
-function vZona(v){if(!v)return null;if(v.virtual)return (CFG().pmZonas||{})[v.pm.id]||null;return v.zonaId||null;}
+function vZona(v){if(!v)return null;if(v.virtual)return pmGet(CFG().pmZonas||{},v.pm)||null;return v.zonaId||null;}
 const zonaOf=p=>{const v=p.recurso&&p.recurso.origem==="propria"&&p.recurso.viaturaId?M.via[p.recurso.viaturaId]:null;return vZona(v);};
 const catOf=p=>p.categoriaId||M.eq[p.equipamentoId]?.categoriaId;
 /* Concluído sem confirmação: um serviço planeado (pré-planeamento, em aprovação ou agendado) ou em execução, com viatura ou transportador, cuja hora de fim prevista já passou conta como concluído.
@@ -2724,7 +2734,7 @@ function vFrota(){if(role()==="obra")return denied();const ff=S.f.frota;const co
   const q=ff.q.trim().toLowerCase();const reais=S.d.viaturas.filter(v=>v.unidade!=="reboque");const _atr=new Set(reais.flatMap(v=>(v.reboques||[]).map(b=>plateKey(b.matricula))));const soltos=S.d.viaturas.filter(v=>v.unidade==="reboque"&&v.ativo!==false&&!_atr.has(plateKey(v.matricula)));
   const vs=reais.filter(v=>(!ff.empresa||v.empresa===ff.empresa)&&(!ff.area||(ff.area==="_sem"?!areaNome(v):vArea(v)===ff.area))&&(!ff.zona||(ff.zona==="_sem"?!v.zonaId:v.zonaId===ff.zona))&&(!ff.eq||(ff.eq!=="_sem"&&vEqs(v).some(e=>eqIn(ff.eq,e)))||(ff.eq==="_sem"&&!vEqs(v).length))&&(!ff.eixos||(ff.eixos==="_sem"?!vEixos(v):vEixos(v)===+ff.eixos))&&(!q||[v.matricula,v.ident,vReboques(v),v.motorista,v.sede,v.tipoTxt].join(" ").toLowerCase().qInc(q)));
   const pmT=PS.pm.length?`<div class="panel"><div class="ph"><h3>Conjuntos porta-máquinas (${PS.pm.length})</h3><a class="btn sm" href="#planeamento">Editar no Auxílio ao planeamento de máquinas</a></div>
-   ${tbl("pmc",[{k:"id",l:"Conjunto",v:p=>`<b>${esc(p.id)}</b>`},{k:"trator",l:"Trator",v:p=>p.trator?`<span class="plate">${esc(p.trator)}</span>`:"—"},{k:"pm",l:"Porta-máquinas",v:p=>esc(p.pm||"—")},{k:"mot",l:"Motorista"},{k:"zona",l:"Zona",v:p=>{const z=(CFG().pmZonas||{})[p.id];return `${z?esc(M.zona[z]?.nome||"—"):'<span class="muted">Por definir</span>'}${realRole()==="admin"?` <button class="btn sm ghost" data-act="pmZona" data-a="${esc(p.id)}">Alterar</button>`:""}`;},nosort:true},
+   ${tbl("pmc",[{k:"id",l:"Conjunto",v:p=>`<b>${esc(p.id)}</b>`},{k:"trator",l:"Trator",v:p=>p.trator?`<span class="plate">${esc(p.trator)}</span>`:"—"},{k:"pm",l:"Porta-máquinas",v:p=>esc(p.pm||"—")},{k:"mot",l:"Motorista"},{k:"zona",l:"Zona",v:p=>{const z=pmGet(CFG().pmZonas||{},p);return `${z?esc(M.zona[z]?.nome||"—"):'<span class="muted">Por definir</span>'}${realRole()==="admin"?` <button class="btn sm ghost" data-act="pmZona" data-a="${esc(p.id)}">Alterar</button>`:""}`;},nosort:true},
     {k:"cap",l:"Capacidade útil",cls:"r",v:p=>`<span class="num">${tn(p.cap)} t</span>`},{k:"comp",l:"Comp. de carga",cls:"r",v:p=>`<span class="num">${fmtM(pmLen(p))}</span>`,s:p=>pmLen(p)},
     {k:"uso",l:"Concluídos",cls:"r",v:p=>`<span class="num">${use("pm:"+p.id)}</span>`,s:p=>use("pm:"+p.id)},{k:"prox",l:"Próximo agendado",nosort:true,v:p=>{const x=next("pm:"+p.id);return x?`${esc(x.numero)} · ${fmtDT(x.previstoInicio)}`:"—";}}],PS.pm,{k:"id"})}
    <div class="def">Os conjuntos porta-máquinas mantêm-se nos Parâmetros do Auxílio ao planeamento de máquinas e aparecem aqui, no plano de cargas e no agendamento como frota própria.</div></div>`:"";
@@ -3560,7 +3570,7 @@ const A={
       .filter(p=>{const k=p.combId||p.id;if(vistos.has(k))return false;vistos.add(k);return true;});
     if(!L.length)return;const v=M.via[vid];const quem=v?(v.matricula||v.ident):"viatura";let ok=[],parou=null,depois=0;
     await undoable(`Agendados em ${quem}`,async()=>{for(const p of L){await A.atribRapido(p.id,vid,{depois,auto:true});
-        if(S.modal){parou=p;break;}const d=(await db.doc("pedidos/"+p.id).get()).data()||{};if(d.recurso&&d.recurso.viaturaId===vid){ok.push(p);const fm=fimPrevisto(d);if(fm)depois=Math.max(depois,fm);}}});
+        if(S.modal){parou=p;break;}const d=pmFix({...((await db.doc("pedidos/"+p.id).get()).data()||{})});if(d.recurso&&d.recurso.viaturaId===vid){ok.push(p);const fm=fimPrevisto(d);if(fm)depois=Math.max(depois,fm);}}});
     ok.forEach(p=>sel.delete(p.id));render();
     const el=$("#toast");if(el)el.innerHTML=`<div class="toast ${parou?"bad":""}" role="status">${esc(`${ok.length} pedido(s) → ${quem}, encadeados${parou?`. Parou em ${numT(parou)}: complete a janela aberta; os restantes continuam selecionados.`:"."}`)}</div>`;
     if(ok.length)undoToast();},
@@ -3766,7 +3776,7 @@ const A={
     const novo=["Aprovado","Por agendar"].includes(P.estado);const fase=novo?null:faseAlt(P.estado);
     if(f.partida!==undefined&&f.origem==="propria"){const R=m._rota;recurso.partida={v:f.partida,coord:f.partidaCoord||"",nome:partidaNome({partida:f.partida,partidaCoord:f.partidaCoord})};
       if(R)recurso.afetacao={km1:R.k1,km2:R.k2,kmTotal:R.kT,conducao1Min:R.d1,cargaMin:R.tc,conducao2Min:R.d2,descargaMin:R.td,totalMin:R.total,pausas:R.pausas,fonte:R.fonte,calculadoEm:nowISO()};
-      if(f.guardarPartida&&f.viaturaId){const did=String(f.viaturaId).replace(/[^A-Za-z0-9_\-.~:@+]/g,"_");try{await db.doc("partidas/"+did).set({v:f.partida,coord:f.partidaCoord||"",viaturaId:f.viaturaId,alteradoEm:nowISO(),alteradoPor:S.me.id});}catch(e){toast(errMsg(e),"bad");}}}
+      if(f.guardarPartida&&f.viaturaId){const did=partId(f.viaturaId);try{await db.doc("partidas/"+did).set({v:f.partida,coord:f.partidaCoord||"",viaturaId:f.viaturaId,alteradoEm:nowISO(),alteradoPor:S.me.id});}catch(e){toast(errMsg(e),"bad");}}}
     const nC=numOr(P.nCargas)||1;
     if(novo&&nC>1&&!P.cargaTot&&!partTipo(P)){const k=Math.min(nC,Math.max(1,numOr(f.nAtribuir)||nC));const t0=Date.parse(ini);const step=fimServ?(Date.parse(fimServ)-t0)/k:(numOr(f.durCarga)||CFG().duracaoPadraoH)*3600000;
       const pesoC=P.carga&&P.carga.peso!=null?Math.round(P.carga.peso/nC*100)/100:null;const tt=nowISO();
@@ -4019,8 +4029,8 @@ const A={
     if(!nm){S.cvErr="Indique o nome da pessoa.";return render();}if(!em||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){S.cvErr="Indique um e-mail válido: é com ele que a pessoa entra.";return render();}if(!/@pragosa\.pt$/i.test(em)){S.cvErr="Só são aceites e-mails @pragosa.pt.";return render();}if(S.d.convites.some(x=>x.ativo!==false&&normEmail(x.email)===em)||S.d.utilizadores.some(u=>normEmail(u.email)===em)){S.cvErr="Este e-mail já está registado.";return render();}
     if(S.d.convites.some(x=>!x.usadoPor&&x.ativo!==false&&normNome(x.nome)===normNome(nm))){S.cvErr="Já existe um utilizador à espera do primeiro acesso com este nome.";return render();}
     await W(()=>db.collection("convites").doc().set({nome:nm,email:em,perfil:pf,ativo:true,criadoEm:nowISO(),criadoPor:S.me.id}),`Utilizador ${nm} criado. Já pode entrar com ${em}.`);S.cv={perfil:pf};render();},
-  pmZona(id){S.modal={t:"pmZona",id,f:{zonaId:(CFG().pmZonas||{})[id]||""}};render();},
-  async savePmZona(){const m=S.modal;const z={...(CFG().pmZonas||{}),[m.id]:m.f.zonaId||null};await W(()=>db.doc("cfg/geral").set({...CFG(),pmZonas:z}),`Zona do ${m.id} guardada.`);S.modal=null;render();},
+  pmZona(id){S.modal={t:"pmZona",id,f:{zonaId:pmGet(CFG().pmZonas||{},PS.pm.find(x=>x.id===id)||{id})||""}};render();},
+  async savePmZona(){const m=S.modal;const z={...(CFG().pmZonas||{}),[pmKey(PS.pm.find(x=>x.id===m.id)||{id:m.id})]:m.f.zonaId||null};await W(()=>db.doc("cfg/geral").set({...CFG(),pmZonas:z}),`Zona do ${m.id} guardada.`);S.modal=null;render();},
   async doImpForn(){const m=S.modal,I=S.impForn;if(!I||!can.log()||I.aGravar)return;const L=I.rows.filter(o=>o.inc);const al=L.map(o=>o.alvo).filter(Boolean);
     if(new Set(al).size!==al.length){m.err="Há duas linhas a atualizar a mesma ficha. Numa delas escolha “Criar nova”.";return faltaRender();}
     I.aGravar=true;const btn=document.querySelector("[data-act=doImpForn]");if(btn)btn.disabled=true;const tt=nowISO();let n=0;
