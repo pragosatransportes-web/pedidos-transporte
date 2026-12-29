@@ -478,7 +478,7 @@ body.is-dragging [data-drop]{outline:2px dashed color-mix(in srgb,var(--accent) 
 .ag-it,.ag-grp{border:1px solid var(--line)}
 .ag-it>.ag-pl{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12.5px}.ag-par{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)}.ag-par:focus-visible{outline:2px solid var(--accent)}
 .par-t{width:100%}.par-t .r{text-align:right}.par-t tr.off td{opacity:.6}.par-t input[type=checkbox]{width:18px;height:18px}.par-q{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.par-q input{width:92px;text-align:right}.par-f{font-weight:700}.par-p td{background:color-mix(in srgb,var(--accent) 10%,transparent)}.par-tot{display:flex;flex-wrap:wrap;gap:4px 18px;margin-bottom:8px}
-.par-fq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}.par-f2{grid-column:span 2}.par-fq .fld>span{white-space:nowrap}.nv-dims.nv-d6{grid-template-columns:repeat(6,minmax(0,1fr))}@media (max-width:600px){.nv-dims.nv-d6{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.par-fq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}.par-f2{grid-column:span 2}.par-fq .fld>span{white-space:nowrap}.nv-dims.nv-d6{grid-template-columns:minmax(0,1fr) minmax(108px,1.6fr) repeat(4,minmax(0,1fr))}@media (max-width:600px){.nv-dims.nv-d6{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pa-fut{--pc:#0FA3A3;background:color-mix(in srgb,var(--pc) 8%,var(--panel));border-color:color-mix(in srgb,var(--pc) 35%,var(--panel))}
 .pa-hoje{background:var(--panel);border-color:color-mix(in srgb,var(--ink) 28%,var(--panel))}
 .pa-aga{--pa:#F08A24;background:color-mix(in srgb,var(--pa) 15%,var(--panel));border-color:color-mix(in srgb,var(--pa) 50%,var(--panel))}
@@ -1062,10 +1062,10 @@ function extStats(list){const c=list.filter(isC);const e=c.filter(p=>origem(p)==
 function prazoStats(list){const c=list.filter(isC);let d=0,f=0,inc=0;c.forEach(p=>{const r=dentroPrazo(p);if(r===true)d++;else if(r===false)f++;else inc++;});return{d,f,inc,p:(d+f)?d/(d+f)*100:null};}
 function custoStats(list,orig){const c=list.filter(p=>isC(p)&&(!orig||origem(p)===orig));const v=c.map(p=>numOr(p.recurso?.custoEfetivo)).filter(x=>x!=null);return{n:v.length,total:v.reduce((s,x)=>s+x,0),media:avg(v)};}
 function viaturasUsadas(list){const s=new Set();list.filter(isC).forEach(p=>{const r=p.recurso||{};if(r.origem==="propria"&&r.viaturaId)s.add("v:"+r.viaturaId);else if(r.origem==="externa")s.add("x:"+(r.matricula||r.transportadoraId||p.id));});return s.size;}
-function cargaTxt(c){if(!c)return"";const d=[c.c,c.l,c.a].some(x=>x!=null)?`${[c.c,c.l,c.a].map(x=>x==null?"?":x.toLocaleString("pt-PT")).join(" × ")} m`:"";
-  return [c.descricao||M.mat[c.materialId]?.nome,d,c.peso!=null?c.peso.toLocaleString("pt-PT")+" t":"",c.volumes!=null?qtdUn(c.volumes,c.un||"vol."):""].filter(Boolean).join(" · ");}
+function cargaTxt(c,p){if(!c)return"";const d=[c.c,c.l,c.a].some(x=>x!=null)?`${[c.c,c.l,c.a].map(x=>x==null?"?":x.toLocaleString("pt-PT")).join(" × ")} m`:"";
+  return [c.descricao||M.mat[c.materialId]?.nome,d,c.peso!=null?c.peso.toLocaleString("pt-PT")+" t":"",c.volumes!=null?qtdUn(c.volumes,linUn(c,p)):""].filter(Boolean).join(" · ");}
 function matDesc(p){switch(p.tipo){case"viatura":return `${eqName(p.equipamentoId)}${p.variante?" · "+p.variante:""} · ${pedPerTxt(p)}`;
-  case"armazem":return `${/^box/i.test(p.box||"")?p.box:"Box "+(p.box||"—")} · ${cargaTxt(p.carga)}${(p.linhas||[]).length>1?` +${p.linhas.length-1} material(is)`:""}`;case"fornecedor":return `${p.fornecedorNome||"Fornecedor"} · ${p.nCargas>1?p.nCargas+" cargas · ":""}${cargaTxt(p.carga)}${(p.linhas||[]).length>1?` +${p.linhas.length-1} material(is)`:""}`;
+  case"armazem":return `${/^box/i.test(p.box||"")?p.box:"Box "+(p.box||"—")} · ${cargaTxt(p.carga,p)}${(p.linhas||[]).length>1?` +${p.linhas.length-1} material(is)`:""}`;case"fornecedor":return `${p.fornecedorNome||"Fornecedor"} · ${p.nCargas>1?p.nCargas+" cargas · ":""}${cargaTxt(p.carga,p)}${(p.linhas||[]).length>1?` +${p.linhas.length-1} material(is)`:""}`;
   case"recolha":return `${p.nCargas||"?"} carga(s)${p.carga&&p.carga.descricao?" · "+p.carga.descricao:""}`;
   case"cisterna":{const c=p.carga||{};return [M.mat[c.materialId]?.nome||c.descricao,c.peso!=null?c.peso.toLocaleString("pt-PT")+" t":"",`${p.nCargas||1} carga(s)`,p.janelaDescarga].filter(Boolean).join(" · ");}
   case"massas":return massasTxt(p.massas)||"Massas";
@@ -1166,11 +1166,11 @@ const palCargas=n=>n>0?Math.ceil(n/PAL_CARGA):1;
 /* ===== ENTREGAS PARCIAIS (armazém e fornecedor) =====
    Um pedido pode sair em várias entregas com quantidades escolhidas ao atribuir. As partes têm o mesmo número e o mesmo parteGrupo; cada material tem uma chave (lk).
    Há sempre, no máximo, UMA parte por agendar por pedido. O total de cada material é a soma das partes: não se guarda à parte. */
-const UNS=[["pal","paletes"],["un","un"],["m","m"],["mL","mL"],["m²","m²"],["m³","m³"],["kg","kg"],["vol.","volumes"],["sacos","sacos"],["rolos","rolos"],["cx","caixas"]];
-const unNorm=u=>{const t=String(u||"").trim(),k=normNome(t);if(/^pal(ete)?s?$/.test(k))return "pal";if(/^(un|uni|und|unid|unidades?)$/.test(k))return "un";if(/^ml$/.test(k))return "mL";if(/^(m|mts?|metros?)$/.test(k))return "m";if(/^m(2|²)$/i.test(t))return "m²";if(/^m(3|³)$/i.test(t))return "m³";if(/^(vol|volumes?)$/.test(k))return "vol.";if(/^(cx|caixas?)$/.test(k))return "cx";return t;};
+const UNS=[["pal","Paletes"],["un","Unidades"]];
+const unNorm=u=>/^pal/.test(normNome(u))?"pal":"un";
 const optUn=u=>UNS.some(x=>x[0]===(u||"pal"))?UNS:UNS.concat([[u,u]]);
 const qtdUn=(q,u)=>`${Number(q).toLocaleString("pt-PT",{maximumFractionDigits:3})} ${u}`;
-const linUn=(l,p)=>l.un||(p&&p.tipo==="fornecedor"?"pal":"vol.");
+const linUn=(l,p)=>l.un||(p&&p.tipo==="fornecedor"?"pal":"un");
 const r3=x=>Math.round(x*1000)/1000;
 const partAg=p=>[...PLAN,"Em execução","Concluído"].includes(p.estado);
 const partPend=p=>["Aprovado","Por agendar"].includes(p.estado);
@@ -2109,7 +2109,7 @@ function itemTxt(p,dia){const h=p.previstoInicio&&dayKey(p.previstoInicio)===dia
 /* Cliente, obra, produto(s) e quantidade(s) de um pedido — usado nas exportações PDF e Excel do plano */
 function pedCPQ(p){const o=M.obra[p.obraId];const nf=v=>Number(v).toLocaleString("pt-PT");
   const cli=String((o&&o.cliente)||p.cliente||"").trim(),obra=o?o.nome:(p.localDescarga&&p.localDescarga!=="PENDENTE RC"?p.localDescarga:"");
-  const qtd=c=>[c.quantidade!=null?`${nf(c.quantidade)} ${c.unidade||""}`.trim():"",c.peso!=null?nf(c.peso)+" t":"",c.volumes!=null?qtdUn(c.volumes,c.un||"vol."):""].filter(Boolean).join(" · ");
+  const qtd=c=>[c.quantidade!=null?`${nf(c.quantidade)} ${c.unidade||""}`.trim():"",c.peso!=null?nf(c.peso)+" t":"",c.volumes!=null?qtdUn(c.volumes,linUn(c,p)):""].filter(Boolean).join(" · ");
   let it;const ls=(p.linhas||[]).filter(l=>l.materialId||l.descricao);
   if(ls.length)it=ls.map(l=>({p:M.mat[l.materialId]?.nome||l.descricao,q:qtd(l)}));
   else if(p.carga&&(p.carga.descricao||p.carga.materialId))it=[{p:p.carga.descricao||M.mat[p.carga.materialId]?.nome,q:qtd(p.carga)}];
@@ -3165,13 +3165,13 @@ function pedDetalhe(P){const r=P.recurso||{};const o=M.obra[P.obraId]||{};wantPr
   <section class="form-sec"><header><span class="k">H</span><h3>Histórico</h3></header><div style="display:block"><div class="tl">${(P.historico||[]).slice().reverse().map(h=>`<div><span class="num">${fmtDT(h.em)}</span><span><b>${esc(h.acao)}</b> · ${esc(nome(h.por))}${h.detalhe?`<br><small>${esc(h.detalhe)}</small>`:""}</span></div>`).join("")}</div></div></section>`;}
 function blocoPedido(P){const rows=[];const r=(k,v)=>rows.push(`<dt>${k}</dt><dd>${v}</dd>`);
   if(P.tipo==="viatura"){r("Tipo de viatura",`${esc(M.cat[catOf(P)]?.nome||"—")} · <b>${esc(eqName(P.equipamentoId))}</b>${P.variante?" · "+esc(P.variante):""}`);r("Período",`<span class="num">${fmtDT(P.periodoInicio)} → ${fmtDT(P.periodoFim)}</span>${P.periodoInicio&&P.periodoFim?` · ${fmtDur(Date.parse(P.periodoFim)-Date.parse(P.periodoInicio))}`:""}`);}
-  else if(P.tipo==="armazem"){r("Box de carga",esc(P.box||"—"));r("Carga",(P.linhas&&P.linhas.length>1)?linhasTxt(P):esc(cargaTxt(P.carga)||"—"));r("Urgente (pico)",P.prioridade==="urgente"?"<b>Sim</b>":"Não");}
-  else if(P.tipo==="fornecedor"){const f=M.forn[P.fornecedorId];r("Fornecedor",esc(P.fornecedorNome||"—")+(f&&f.contacto?`<br><small>${esc(f.contacto)}</small>`:""));r("Nº de cargas",`<span class="num">${P.nCargas||1}${P.cargaTot>1?` · carga ${P.cargaIdx} de ${P.cargaTot}`:""}</span>`);r("Carga",(P.linhas&&P.linhas.length>1)?linhasTxt(P):esc(cargaTxt(P.carga)||"—"));r("Urgente (pico)",P.prioridade==="urgente"?"<b>Sim</b>":"Não");}
+  else if(P.tipo==="armazem"){r("Box de carga",esc(P.box||"—"));r("Carga",(P.linhas&&P.linhas.length>1)?linhasTxt(P):esc(cargaTxt(P.carga,P)||"—"));r("Urgente (pico)",P.prioridade==="urgente"?"<b>Sim</b>":"Não");}
+  else if(P.tipo==="fornecedor"){const f=M.forn[P.fornecedorId];r("Fornecedor",esc(P.fornecedorNome||"—")+(f&&f.contacto?`<br><small>${esc(f.contacto)}</small>`:""));r("Nº de cargas",`<span class="num">${P.nCargas||1}${P.cargaTot>1?` · carga ${P.cargaIdx} de ${P.cargaTot}`:""}</span>`);r("Carga",(P.linhas&&P.linhas.length>1)?linhasTxt(P):esc(cargaTxt(P.carga,P)||"—"));r("Urgente (pico)",P.prioridade==="urgente"?"<b>Sim</b>":"Não");}
   else if(P.tipo==="massas"){const m=P.massas||{};r("Trabalho",esc((MASSAS_OP.find(x=>x[0]===m.op)||MASSAS_OP[0])[1]));r("Tipo de carro",`<b>${esc(eqName(P.equipamentoId))}</b>${P.variante?" · "+esc(P.variante):""}`);
     r("Pedido",`<span class="num">${m.ton!=null?Number(m.ton).toLocaleString("pt-PT")+" t":"—"} ${m.modo==="total"?"no total":"por virada / volta"}${m.unica?" · uma única volta":""}</span>`);r("Cálculo",`<span class="num">${m.cap||"—"} t por carro → sugestão ${m.sugestao||"—"} carro(s) · pedidos ${m.nCarros||1}</span>`);
     if(m.periodo)r("Viatura requisitada",`<b>${esc(massasPerTxt(m.periodo))}</b>${P.periodoInicio?` <span class="num">· ${fmtDT(P.periodoInicio)} → ${fmtDT(P.periodoFim)}</span>`:""}`);
     if(m.encarregado)r("Encarregado",esc(m.encarregado));}
-  else if(P.tipo==="recolha"){r("Equipamento para recolha",`<b>${esc(eqName(P.equipamentoId))}</b>`);r("Nº de cargas",`<span class="num">${P.nCargas??"—"}</span>`);if(P.carga&&(P.carga.descricao||P.carga.peso!=null))r("Material",esc(cargaTxt(P.carga)));}
+  else if(P.tipo==="recolha"){r("Equipamento para recolha",`<b>${esc(eqName(P.equipamentoId))}</b>`);r("Nº de cargas",`<span class="num">${P.nCargas??"—"}</span>`);if(P.carga&&(P.carga.descricao||P.carga.peso!=null))r("Material",esc(cargaTxt(P.carga,P)));}
   else if(P.tipo==="maquina"){r("Máquinas",`<div class="tw"><table><thead><tr><th>Máquina</th><th>Classe</th><th class="r">Peso</th><th class="r">C × L × A</th></tr></thead><tbody>${(P.maquinas||[]).map(m=>`<tr><td>${esc(m.label)}</td><td>${esc(m.classe)}</td><td class="r num">${tn(m.peso)} t</td><td class="r num">${m.c} × ${m.l} × ${m.a} m${m.est?" *":""}</td></tr>`).join("")}</tbody></table></div>`);
     if(P.maqDisp)r("Disponível desde",`<span class="num">${fmtDT(P.maqDisp)}</span>`);if(P.planeador)r("Planeador de rotas",`Enviado em ${fmtDT(P.planeador.enviadoEm)} por ${esc(nome(P.planeador.por))}`);}
   else if(P.tipo==="cisterna"){const c=P.carga||{};r("Cliente",`<b>${esc(P.cliente||"—")}</b>`);r("Tipo de cisterna",esc(P.equipamentoId?eqName(P.equipamentoId):"Indiferente"));r("Material",c.materialId?esc(M.mat[c.materialId]?.nome||"Por identificar")+(c.descricao&&c.descricao!==M.mat[c.materialId]?.nome?`<br><small>${esc(c.descricao)}</small>`:""):(c.descricao?`${esc(c.descricao)} <span class="chip c-idle">Outro</span>`:"Por identificar"));
@@ -4134,7 +4134,7 @@ async function ipdFeito(id,criados){try{await db.doc("importacoes/"+id).update({
 function ipdForm(it){const t=it.tipo;const o=ipdObra(it);const F=novoForm();F.obraId=o?o.id:"";S.form=F;
   F.tipo=t;F.categoriaId=t==="cisterna"?"cisternas":"";aplicarLocaisPadrao(F);
   const ms=it.materiais||[];const m0=ms[0]||{};const isT=m=>/^t(on)?$/i.test(m.un||"");const isC=m=>/^(cargas?|viagens?)$/i.test(m.un||"");
-  const isV=m=>(t==="armazem"||t==="fornecedor")&&m.qtd!=null&&!isT(m)&&!isC(m)&&!!String(m.un||"").trim();const desc=m=>[m.material,!isT(m)&&!isV(m)&&m.qtdTxt?`(${ipdQtd(m)})`:""].filter(Boolean).join(" ");
+  const isV=m=>(t==="armazem"||t==="fornecedor")&&m.qtd!=null&&/^(un|uni|und|unid|unidades?|pal|paletes?)\.?$/i.test(String(m.un||"").trim());const desc=m=>[m.material,!isT(m)&&!isV(m)&&m.qtdTxt?`(${ipdQtd(m)})`:""].filter(Boolean).join(" ");
   const setLoc=(qual,id,texto)=>{if(id){F[qual==="c"?"obraCarga":"obraDesc"]=id;obraLocSet(F,qual,id);}else{F[qual==="c"?"obraCarga":"obraDesc"]="__outro";obraLocSet(F,qual,"__outro");F[qual==="c"?"localCarga":"localDescarga"]=texto||"";}};
   const oLoc=o?`${o.codigo} · ${o.nome}`:"";
   if(NOVO_LAY.includes(t)){
