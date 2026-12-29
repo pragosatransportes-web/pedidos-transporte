@@ -1167,9 +1167,23 @@ let _odt={os:null,m:null};
 function obraDoLocal(t){if(_odt.os!==S.d.obras)_odt={os:S.d.obras,m:new Map()};if(!_odt.m.has(t))_odt.m.set(t,obraDeTexto(t)||S.d.obras.find(o=>o.morada&&obraLocal(o)===t)||null);return _odt.m.get(t);}
 function locObra(p,q){const t=String((q==="c"?p.localCarga:p.localDescarga)||"").trim();if(t==="PENDENTE RC")return null;const o=t?obraDoLocal(t):null;
   return o||(q==="d"&&p.obraId&&!["maquina","recolha","cisterna"].includes(p.tipo)?M.obra[p.obraId]||null:null);}
-const locCoord=(p,q,o)=>{const c=q==="c"?p.coordCarga:p.coordDescarga;return parseCoords(c)?c:o?obraCoordTxt(o):"";};
-function locTxt(p,q){const t=String((q==="c"?p.localCarga:p.localDescarga)||"").trim(),o=locObra(p,q);if(!o)return t;if(obraFixa(o))return `${o.codigo} · ${o.nome}`;
-  return `Obra ${o.codigo} - ${localidade(locCoord(p,q,o))||(t&&!obraDoLocal(t)?t:o.nome)}`;}
+/* o que o texto diz para além da obra: "Obra 2515 – IPOA" → "IPOA"; "2515 · nome da obra" → "" */
+function locCauda(t,o){if(!t||!o)return "";const n=locPal;if(n(t)===n(o.nome)||obraLocal(o)===t)return "";if(!obraDoLocal(t))return t;
+  const s=t.replace(/^obra\s+/i,""),c=String(o.codigo||"").trim();if(!s.toLowerCase().startsWith(c.toLowerCase()))return "";const r=s.slice(c.length).replace(/^[\s\-–—·:,.]+/,"").trim();return !r||n(r)===n(o.nome)?"":r;}
+/* coordenadas que dizem respeito a este local. Se o texto indica um sítio próprio dentro da obra, as coordenadas gerais da obra não servem */
+const locCoord=(p,q,o)=>{const c=q==="c"?p.coordCarga:p.coordDescarga,g=o?obraCoordTxt(o):"",ca=locCauda(String((q==="c"?p.localCarga:p.localDescarga)||"").trim(),o);
+  if(parseCoords(c)&&!(ca&&coordKey(c)===coordKey(g)))return c;return ca?"":g;};
+/* sítio escrito sem coordenadas (ex.: "IPOA"): a localidade vem de outro pedido da mesma obra com o mesmo sítio, ou do texto dos pedidos ("IPOA Louriçal"). Com dúvidas, fica o que está escrito */
+let _lc={};
+function caudaLoc(o,ca){const mp=S.d.localidades,nl=Object.keys(_loc).length;if(_lc.p!==S.d.pedidos||_lc.m!==mp||_lc.n!==nl)_lc={p:S.d.pedidos,m:mp,n:nl,r:new Map(),
+    ks:[...new Set([...Object.entries((mp||[]).find(x=>x.id==="mapa")||{}).filter(x=>x[0].includes(",")).map(x=>x[1]),...Object.values(_loc)])].map(t=>[t,locPal(t)]).filter(x=>x[1].length>=3),tx:new Map()};
+  const k=o.id+"|"+locPal(ca);if(_lc.r.has(k))return _lc.r.get(k);const alvo=locPal(ca),tem=(a,b)=>(" "+a+" ").includes(" "+b+" "),um=L=>{const u=[...new Set(L.filter(Boolean))];return u.length===1?u[0]:"";};
+  let r=_lc.ks.filter(x=>tem(alvo,x[1])).sort((a,b)=>b[1].length-a[1].length)[0];r=r?r[0]:"";
+  if(!r)r=um(S.d.pedidos.flatMap(p=>["c","d"].map(q=>{const x=locObra(p,q);if(!x||x.id!==o.id||locPal(locCauda(String((q==="c"?p.localCarga:p.localDescarga)||"").trim(),x))!==alvo)return "";return localidade(locCoord(p,q,x));})));
+  if(!r&&alvo){if(!_lc.tx.has(o.id))_lc.tx.set(o.id,S.d.pedidos.filter(p=>p.obraId===o.id).map(p=>locPal([p.instrucoes,p.restricoes].filter(Boolean).join(" . "))).join(" | "));const tx=_lc.tx.get(o.id);r=um(_lc.ks.filter(x=>tem(tx,alvo+" "+x[1])).map(x=>x[0]));}
+  _lc.r.set(k,r);return r;}
+function locTxt(p,q){const t=String((q==="c"?p.localCarga:p.localDescarga)||"").trim(),o=locObra(p,q);if(!o)return t;if(obraFixa(o))return obraDoLocal(t)||!t?`${o.codigo} · ${o.nome}`:t;
+  const ca=locCauda(t,o);return `Obra ${o.codigo} - ${localidade(locCoord(p,q,o))||(ca&&(caudaLoc(o,ca)||ca))||o.nome}`;}
 /* freguesia ou vila; nas uniões de freguesias, que têm nomes compridos, a cidade ou o concelho */
 function locDeMorada(a){a=a||{};const bom=x=>x&&!/uni[aã]o das|,| - | e /i.test(x);return a.town||a.village||(bom(a.city_district)?a.city_district:"")||a.city||a.municipality||a.city_district||a.county||"";}
 /* no detalhe do pedido, o nome completo da obra fica por baixo */
@@ -1187,7 +1201,7 @@ async function locProcurar(){if(_locOn||!db||!S.me.id||Date.now()<_locPausa||!["
   catch(e){console.warn("localidades",e);_locPausa=Date.now()+300000;}
   await grava();_locOn=false;}
 /* obra a partir do texto de um local: "código · nome", só o código, ou o nome exato */
-function obraDeTexto(txt){const n=x=>normNome(x).replace(/\s+/g," ").trim();const t=n(txt);if(!t||t===n("PENDENTE RC"))return null;const os=S.d.obras,mo=String(txt).trim().match(/^obra (\S+) - /i),oo=mo&&os.find(o=>n(o.codigo)===n(mo[1]));if(oo)return oo;
+function obraDeTexto(txt){const n=x=>normNome(x).replace(/\s+/g," ").trim();const t=n(txt);if(!t||t===n("PENDENTE RC"))return null;const os=S.d.obras,mo=String(txt).trim().match(/^obra\s+(\S+?)(?=[\s\-–—·:,]|$)/i),oo=mo&&os.find(o=>n(o.codigo)===n(mo[1]));if(oo)return oo;
   return os.find(o=>n(`${o.codigo} · ${o.nome}`)===t)||os.find(o=>{const c=n(o.codigo);return c&&(t===c||t.startsWith(c+" "));})||os.find(o=>n(o.nome)===t)||null;}
 /* local já criado (obra ou local do planeador) reconhecido num texto livre: igual, ou um contido no outro por palavras inteiras.
    Só devolve quando não há dúvida: havendo vários possíveis fica o texto escrito. */
@@ -1199,7 +1213,10 @@ function locCriado(txt){const v=String(txt||"").trim(),t=locPal(v);if(t.length<3
   const os=S.d.obras.filter(o=>o.ativa!==false&&obraVisivel(o)),dentro=(a,b)=>(" "+a+" ").includes(" "+b+" ");
   const daObra=o=>({id:o.id,t:`${o.codigo} · ${o.nome}`,c:obraCoordTxt(o)});
   const mor=os.find(o=>o.morada&&locPal(obraLocal(o))===t);if(mor)return {...daObra(mor),t:v,exato:true};
-  const ex=obraDeTexto(v);if(ex&&os.includes(ex))return {...daObra(ex),exato:true};
+  const ex=obraDeTexto(v),ca=ex&&/^obra\s/i.test(v)?locCauda(v,ex):"";
+  if(ca){for(const p of S.d.pedidos)for(const q of ["c","d"]){const c=q==="c"?p.coordCarga:p.coordDescarga;if(parseCoords(c)&&(locObra(p,q)||{}).id===ex.id&&(locPal((q==="c"?p.localCarga:p.localDescarga)||"")===t||locPal(locTxt(p,q))===t))return {id:"",t:v,c,exato:true};}
+    return locPal(localidade(obraCoordTxt(ex)))===locPal(ca)&&os.includes(ex)?{...daObra(ex),exato:true}:null;}
+  if(ex&&os.includes(ex))return {...daObra(ex),exato:true};
   const n=locNuc(v),escolhe=(xs,nome)=>{if(!n)return null;const L=xs.map(x=>({x,k:locNuc(nome(x))})).filter(y=>y.k.length>=3);
     const um=l=>l.length===1?l[0].x:null;const ig=L.filter(y=>y.k===n);if(ig.length)return um(ig);
     if(!LOC_MORADA.test(t)){const c=L.filter(y=>y.k.length>=4&&dentro(n,y.k));if(c.length){const mx=Math.max(...c.map(y=>y.k.length));return um(c.filter(y=>y.k.length===mx));}}
