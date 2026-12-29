@@ -732,6 +732,12 @@ let _cx=null,_cAll=[];const _CX0=[];const catExtra=()=>{const d=(S.d.sl||[]).fin
 const CAT=()=>{const v=catExtra();if(v!==_cx){_cx=v;_cAll=(window.CATALOGO||[]).concat(v.map(e=>({...e,_x:true})));_cb=null;_mc=null;}return _cAll;};
 let _cb=null;function maqBy(n){CAT();if(!_cb){_cb={};CAT().forEach(e=>_cb[e.num]=e);}return _cb[n];}
 function maqLabel(e){return e?`#${e.num} · ${e.marca} ${e.modelo}`.trim():"—";}
+/* tipo da Lista de Equipamentos em texto corrido: sem a gama de toneladas e com os acentos que faltam no ficheiro de origem */
+function maqTipo(e,m){let t=String((e&&e.tipo)||(e&&e.classe)||(m&&m.classe)||"").replace(/^(Centrais\/Pedreiras|Diversos),\s*/,"").replace(/\s*\(?\d+T-\d+T\)?/g,"").trim();
+  [["Giratoria","Giratória"],["Fesadora","Fresadora"],["Maquina","Máquina"],["Telescopico","Telescópico"],["Agricola","Agrícola"],["Plataf. Elevatoria","Plataforma Elevatória"]].forEach(([a,b])=>{t=t.replace(a,b);});return t;}
+/* nº · tipo · máquina (marca e modelo), como aparece nos cartões e listas */
+function maqDesc(m){const e=maqBy(m.num),nome=e?`${e.marca} ${e.modelo}`.trim():String(m.label||"").replace(/^#\S+ · /,"").trim(),t=maqTipo(e,m);
+  return [m.num?"#"+m.num:"",t&&!normNome(nome).startsWith(normNome(t))?t:"",nome].filter(Boolean).join(" · ");}
 let _mc=null;function maqClasses(){CAT();if(!_mc)_mc=[...new Set(CAT().map(e=>e.classe))].sort((a,b)=>a.localeCompare(b,"pt"));return _mc;}
 function specOf(e){if(PS.specs[e.num])return PS.specs[e.num];if(e.spec)return e.spec;const R=window.PMR;let b={...(R.CLASS_SPECS[e.classe]||R.CLASS_SPECS["Outra máquina"])};if(e.tmin&&e.tmax)b.peso=Math.round((e.tmin+e.tmax)/2*1000);
   const k=e.marca+" "+e.modelo+" "+e.desc;for(const[rx,ov]of R.MODEL_OVERRIDES)if(rx.test(k))Object.assign(b,ov);b.est=true;return b;}
@@ -1140,7 +1146,7 @@ function matDesc(p){switch(p.tipo){case"viatura":return `${eqName(p.equipamentoI
   case"recolha":return `${p.nCargas||"?"} carga(s)${p.carga&&p.carga.descricao?" · "+p.carga.descricao:""}`;
   case"cisterna":{const c=p.carga||{};return [M.mat[c.materialId]?.nome||c.descricao,c.peso!=null?c.peso.toLocaleString("pt-PT")+" t":"",`${p.nCargas||1} carga(s)`,p.janelaDescarga].filter(Boolean).join(" · ");}
   case"massas":return massasTxt(p.massas)||"Massas";
-  case"maquina":return (p.maquinas||[]).map(m=>String(m.label||"").replace(/^#\S+ · /,"")).join(" + ");
+  case"maquina":return (p.maquinas||[]).map(maqDesc).join(" + ");
   default:return (p.linhas||[]).map(l=>M.mat[l.materialId]?.nome||l.descricao).filter(Boolean).join(", ");}}
 function resumoHtml(p){const n=p.tipo==="maquina"&&p.analise?NIVEL[p.analise.nivel]:null;return esc(matDesc(p)||"—")+(n?` <span class="chip ${n[1]}">${n[0]}</span>`:"");}
 function eqTxt(p){return p.equipamentoId?eqName(p.equipamentoId)+(p.variante?" · "+p.variante:""):(TIPO_SHORT[p.tipo]||"—");}
