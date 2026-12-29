@@ -179,6 +179,7 @@
   </div><!-- /simQuick -->
 
   <div id="simPlan">
+    <div id="semDispTopo" role="status"></div>
     <div id="dispFrota"></div>
     <div class="card">
       <div class="flex between">
@@ -1279,7 +1280,7 @@ const dataRapida=()=>{const e=document.getElementById('simData');return (e&&e.va
 /* só se planeia para conjuntos a trabalhar hoje; os outros só entram se o utilizador escolher contar com o regresso */
 const VOLTA=new Set();
 const aTrabalhar=id=>!indisp(id,PED.hoje)||VOLTA.has(id);
-const regressa=id=>{ const D=(PED.disp[id]||{}).dias||{}; let d=PED.hoje; for(let i=0;i<120;i++,d=dPlus(d,1)) if(!D[d]) return d; return ''; };
+const regressa=id=>{ const D=(PED.disp[id]||{}).dias||{}; let d=PED.hoje; const folga=new Set(PED.folga); for(let i=0;i<120;i++,d=dPlus(d,1)) if(!D[d]&&!folga.has(d)) return d; return ''; };
 function volta(id){ VOLTA.has(id)?VOLTA.delete(id):VOLTA.add(id); renderDisp(); if(PLAN) planRoutes(); }
 function voltaBtn(id){ const r=indisp(id,PED.hoje)&&regressa(id); return r?`<button class="ghost btn mini" onclick="volta('${escH(id)}')">${VOLTA.has(id)?'Não contar com ele':'Contar a partir de '+fmtDate(r)}</button>`:''; }
 const pmsNoDia=d=>ST.pm.filter(p=>!indisp(p.id,d));
@@ -1291,7 +1292,16 @@ function periodosInd(id){ const D=(PED.disp[id]||{}).dias||{}, out=[]; Object.ke
 function indTxt(u){ const lim=dPlus(PED.hoje,119), h=u.i===PED.hoje; return u.r+(u.f===lim?(h?'':' desde '+fmtDate(u.i)):h?' até '+fmtDate(u.f):u.i===u.f?' a '+fmtDate(u.i):' de '+fmtDate(u.i)+' a '+fmtDate(u.f)); }
 function dispHTML(id){ const P=periodosInd(id), a=P[0]&&P[0].i===PED.hoje?P[0]:null, r=P.filter(x=>x!==a).slice(0,2);
   return (a?`<span class="pill p-dang">${escH(indTxt(a))}</span>`:'<span class="pill p-ok">Disponível</span>')+(r.length?` <span class="small muted">${escH(r.map(indTxt).join(' · '))}</span>`:''); }
-function renderDisp(){ const n=pmsNoDia(PED.hoje).length;
+/* pedidos que só cabem em conjuntos parados: aviso no topo, visível antes de otimizar */
+function renderSemDisp(){ const G={}, out=[];
+  PED.peds.filter(p=>pedOk(p)&&!PED_FORA.has(p.id)).forEach(p=>{const k=p.comb||p.id;(G[k]=G[k]||[]).push(p);});
+  Object.values(G).forEach(ps=>{ const it=ps.flatMap(p=>pedMaq(p).map(e=>{const s=specOf(e);return {p,l:eqLabel(e),peso:s.peso,comp:s.c};})), disp=ps.reduce((a,p)=>maxStr(a,p.disp),'');
+    const cabe=x=>{const w=x.reduce((a,i)=>a+i.peso,0),c=x.reduce((a,i)=>a+i.comp,0)+(x.length-1)*(ST.loadGap||0);return ST.pm.filter(p=>w<=p.cap&&c<=pmLen(p));};
+    (cabe(it).length?[it]:it.map(i=>[i])).forEach(x=>{const c=cabe(x); if(c.length&&!c.some(p=>temDia(p.id,disp,''))) out.push({x,c});}); });
+  document.getElementById('semDispTopo').innerHTML=!PED.hoje||!out.length?'':`<div class="card" style="border:2px solid var(--dang);border-left-width:8px"><h2 style="margin:0 0 4px;color:var(--dang)">⚠ Sem porta-máquinas disponível: ${out.length} ${out.length===1?'transporte':'transportes'}</h2>
+    <p class="small muted">Recorra a terceiros, altere a disponibilidade ou conte com o regresso do conjunto.</p>
+    ${out.map(({x,c})=>`<div class="warnbox flex between" style="gap:10px;flex-wrap:wrap"><div style="font-size:15px">${[...new Map(x.map(i=>[i.p.id,i.p])).values()].map(p=>`<a class="link" data-ver="${escH(p.id)}"><b>${escH(p.num)}</b></a>`).join(' + ')} · ${escH(x.map(i=>i.l).join(' + '))}<br><span class="small">Só cabe em ${c.map(p=>`<b>${escH(p.id)}</b> (${escH((periodosInd(p.id)[0]||{r:'indisponível'}).r)}${regressa(p.id)?', volta a '+fmtDate(regressa(p.id)):''})`).join(', ')}</span></div><div class="flex" style="gap:6px">${c.map(p=>voltaBtn(p.id)).join('')}</div></div>`).join('')}</div>`; }
+function renderDisp(){ renderSemDisp(); const n=pmsNoDia(PED.hoje).length;
   document.getElementById('dispFrota').innerHTML=!PED.hoje||!ST.pm.length?'':`<div class="card"><div class="flex between"><h2 style="margin:0">Porta-máquinas disponíveis hoje: ${n} de ${ST.pm.length}</h2></div>
     <p class="small muted">Só entram na otimização os que estão a trabalhar hoje. Para incluir um que regressa em breve, use “Contar a partir de”.</p>
     <div class="grid g2">${ST.pm.map(p=>`<div class="flex between" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div><b>${escH(p.id)}</b> <span class="small muted">${escH(p.trator)} · ${escH(p.mot||'sem motorista')}</span><br>${dispHTML(p.id)}</div><div class="flex" style="gap:6px">${voltaBtn(p.id)}${PED.pode?`<button class="ghost btn mini" onclick="pai('planDispEdit','${escH(p.id)}')">Alterar</button>`:''}</div></div>`).join('')}</div></div>`; }
@@ -1324,7 +1334,7 @@ document.getElementById('reqTable').addEventListener('change',e=>{
   if(id){ e.target.checked?PED_FORA.delete(id):PED_FORA.add(id); }
   else if(e.target.id==='pedTodos') PED.peds.filter(pedOk).forEach(p=>e.target.checked?PED_FORA.delete(p.id):PED_FORA.add(p.id));
   else return;
-  renderReqTable(); if(PLAN) planRoutes();
+  renderReqTable(); renderSemDisp(); if(PLAN) planRoutes();
 });
 document.addEventListener('click',e=>{ const a=e.target.closest&&e.target.closest('[data-ver]'); if(a) pai('planVerPedido',a.dataset.ver); });
 document.getElementById('btnNovoPed').onclick=()=>pai('planNovo',[]);
@@ -1642,7 +1652,7 @@ function renderPlan(){
   const km={loadedKm,deadKm,unknown};
   const conj=trips.filter(t=>pedsDe(t).length>1);
   const nReq=new Set(trips.flatMap(t=>t.ids)).size, poupa=trips.reduce((a,t)=>a+(t.poupa||0),0);
-  const excede=trips.filter(t=>t.excede), semDisp=trips.filter(t=>t.semDisp);
+  const excede=trips.filter(t=>t.excede);
   const totalKm=km.loadedKm+km.deadKm;
   let html=`<div class="grid g3" style="margin-top:16px">
     <div class="kpi"><div class="l">Pedidos</div><div class="n">${nReq}</div></div>
@@ -1723,11 +1733,6 @@ function renderPlan(){
     ${fleetNoCoord?`<div class="warnbox">Há viagens sem distância (falta coordenada de origem/destino) — os tempos de condução não foram validados.${LAST_MISSING_LOCS.length?` Em falta: ${LAST_MISSING_LOCS.map(x=>'<b>'+escH(x||'—')+'</b>').join(', ')}.`:''} Preencha em <b>Parâmetros › Locais</b>${LAST_MISSING_LOCS.length?` <button class="ghost btn mini" onclick="addLocsAndGo()">➕ Adicionar e preencher</button>`:''}, ou indique as coordenadas no pedido.</div>`:''}
     ${fleetLate?'<div class="warnbox">Há viagens cujo dia de execução ultrapassa o prazo de entrega quando se respeita o limite diário de condução. Reforce com outro conjunto/motorista, antecipe a recolha, ou recorra a terceiros.</div>':''}
   </div>`;
-  if(semDisp.length){
-    html+=`<div class="card"><h2>⚠ Sem porta-máquinas disponível</h2>`;
-    semDisp.forEach(t=>html+=`<div class="warnbox">${pedLinks(t)} · ${escH(tripLabel(t))}: só cabe em ${t.semDisp.map(id=>`<b>${escH(id)}</b> (${escH((periodosInd(id)[0]||{r:'indisponível'}).r)}${regressa(id)?', volta a '+fmtDate(regressa(id)):''})`).join(', ')}. Recorra a terceiros, altere a disponibilidade ou conte com o regresso: ${t.semDisp.map(voltaBtn).join(' ')}</div>`);
-    html+='</div>';
-  }
   if(chains.length){
     html+=`<div class="card"><h2>Encadeamentos sugeridos (evitar viagem vazia)</h2>`;
     chains.forEach(([a,b,dh])=>{html+=`<div class="note">Após entregar <b>${escH(tripLabel(a))}</b> em <b>${escH(a.dest)}</b>, o conjunto pode recolher <b>${escH(tripLabel(b))}</b> (sai de ${escH(b.orig)}${dh>0?`, a ≈${dh} km`:', mesmo local'}) em vez de voltar vazio.</div>`;});
