@@ -774,6 +774,9 @@ function sedesCfg(){const c=CFG().sedes;return Array.isArray(c)&&c.length?c:CFG_
 function sedePt(nome){const x=sedesCfg().find(z=>z.nome===nome);if(!x)return null;if(x.lat!=null&&x.lon!=null)return{lat:+x.lat,lon:+x.lon,nome:x.nome};const o=S.d.obras.find(o=>String(o.codigo).trim()===String(x.obra||"").trim());return o&&o.lat!=null?{lat:o.lat,lon:o.lon,nome:x.nome}:null;}
 function optPartida(){return sedesCfg().map(x=>["s:"+x.nome,`Sede · ${x.nome}`]).concat(S.d.obras.filter(o=>o.ativa!==false).sort((a,b)=>String(a.codigo).localeCompare(b.codigo,"pt",{numeric:true})).map(o=>["o:"+o.id,`Obra · ${o.codigo} · ${o.nome}${o.lat==null?" (sem coordenadas)":""}`]),[["m:","Outro ponto (marcar no mapa ou coordenadas)"]]);}
 function ptPartida(G){const v=G.partida||"";if(v.startsWith("s:"))return sedePt(v.slice(2));if(v.startsWith("o:")){const o=M.obra[v.slice(2)];if(o&&o.lat!=null)return {lat:o.lat,lon:o.lon,nome:o.nome};const c0=parseCoords(G.partidaCoord);return c0&&o?{...c0,nome:o.nome}:null;}const c=parseCoords(G.partidaCoord);return c?{...c,nome:"Ponto marcado"}:null;}
+/* ordem dos cartões no planeamento, dentro de cada tipo de viatura: Tojal, Alenquer, Vale Rodrigues (= Moita do Poço), outras sedes */
+function sedeOrd(v){const n=normNome(sedeInicio(v));return n.includes("tojal")?0:n.includes("alenquer")?1:n.includes("vale rodrigues")||n.includes("moita do poco")?2:3;}
+function sedeCmp(L){const m=new Map(L.map(v=>[v.id,[sedeOrd(v),sedeInicio(v)]]));return(a,b)=>{const x=m.get(a.id),y=m.get(b.id);return !x||!y?0:x[0]-y[0]||(x[0]===3?x[1].localeCompare(y[1],"pt"):0);};}
 function sedeInicio(v){return v?(partidaNome({partida:partidaDefault(v.id)})||CFG().sedePadrao||"Tojal"):"";}
 function partidaNome(G){const v=G.partida||"";if(v.startsWith("s:"))return v.slice(2);if(v.startsWith("o:")){const o=M.obra[v.slice(2)];return o?`${o.codigo} · ${o.nome}`:"Obra";}return G.partidaCoord?"Ponto marcado":"";}
 const _geo={};
@@ -2008,7 +2011,7 @@ async function enviarAprov(ps){const ids=new Set();ps.forEach(p=>{ids.add(p.id);
   toast(`${L.length} planeamento(s) enviados para aprovação: ${L.map(x=>x.numero).join(", ")}.`);render();}
 /* Para aprovação: viaturas do dia com serviços por aprovar, para escolher várias e aprovar de uma vez. A seleção é do dia que está no plano. */
 function apvVias(){const dia=S.f.ag.data,m=groupBy(scope().filter(p=>estV(p)===EST_APR&&emViatura(p)&&diasDoPedido(p).includes(dia)),p=>p.recurso.viaturaId);const V=viaturasAll();
-  return [...m.entries()].map(([id,ps])=>{const v=M.via[id]||V.find(x=>x.id===id)||{};return{id,ps,lab:v.matricula||v.ident||"Viatura",tag:v.id?vTag(v):"",mot:(v.virtual?v.pm.mot:v.motorista)||"",sub:!!v.sub,al:ps.some(p=>((S._cfPed&&S._cfPed.get(p.id))||[]).length)||(ocupacao(id,dia).est!=="ok")};}).sort((a,b)=>a.tag.localeCompare(b.tag,"pt")||a.lab.localeCompare(b.lab,"pt"));}
+  return [...m.entries()].map(([id,ps])=>{const v=M.via[id]||V.find(x=>x.id===id)||{};return{id,ps,lab:v.matricula||v.ident||"Viatura",tag:v.id?vTag(v):"",mot:(v.virtual?v.pm.mot:v.motorista)||"",sub:!!v.sub,al:ps.some(p=>((S._cfPed&&S._cfPed.get(p.id))||[]).length)||(ocupacao(id,dia).est!=="ok"),so:v.id?sedeOrd(v):3};}).sort((a,b)=>a.tag.localeCompare(b.tag,"pt")||a.so-b.so||a.lab.localeCompare(b.lab,"pt"));}
 function apvSelSet(){const dia=S.f.ag.data;if(!S.apvSel||S.apvSel.dia!==dia)S.apvSel={dia,ids:new Set()};return S.apvSel.ids;}
 function apvSelHtml(){const L=apvVias(),sel=apvSelSet(),dia=S.f.ag.data;const E=L.filter(x=>sel.has(x.id)),n=E.length,ns=E.reduce((t,x)=>t+x.ps.length,0),td=L.length&&n===L.length;
   return `<section class="apv-m" aria-label="Aprovar várias viaturas"><div class="row" style="flex-wrap:wrap;align-items:center;gap:8px"><b>Aprovar viaturas · ${["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"][dow(dia)]} ${fmtD(dia)}</b>${L.length?`<label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" class="ag-ck" id="apv_todas" data-act="apvSelTodas" ${td?"checked":""}> Todas (${L.length})</label><span style="flex:1"></span>${n?`<button class="btn sm ghost" data-act="apvSelClr">Limpar</button>`:""}<button class="btn pri" data-act="planAprovarSel" ${n?"":"disabled"}>${n?`✓ Aprovar ${n} viatura${n===1?"":"s"} (${ns} serviço${ns===1?"":"s"})`:"Selecione as viaturas"}</button>`:""}</div>
@@ -2212,7 +2215,8 @@ function planoData(opt={}){const f=S.f.ag,dia=f.data;const ps=agFilt(scope());
   if(f.origem==="externa")vs=[];
   const eqOrd=id=>{const e=M.eq[id];if(!e)return 9999;return (M.cat[e.categoriaId]?.ordem??9)*100+(e.ordem??99);};
   const gk=v=>vEqs(v)[0]||"",arOrd=v=>{const i=SUB_SERV.findIndex(x=>x[0]===vArea(v));return i<0?9:i;};
-  vs.sort((a,b)=>eqOrd(gk(a))-eqOrd(gk(b))||gk(a).localeCompare(gk(b))||(a.sub?1:0)-(b.sub?1:0)||arOrd(a)-arOrd(b)||String(a.empresa||"").localeCompare(String(b.empresa||""))||String(a.ident).localeCompare(String(b.ident),"pt"));
+  const sdC=sedeCmp(vs);
+  vs.sort((a,b)=>eqOrd(gk(a))-eqOrd(gk(b))||gk(a).localeCompare(gk(b))||(a.sub?1:0)-(b.sub?1:0)||sdC(a,b)||arOrd(a)-arOrd(b)||String(a.empresa||"").localeCompare(String(b.empresa||""))||String(a.ident).localeCompare(String(b.ident),"pt"));
   const grupos=[];vs.forEach(v=>{const k=gk(v);let g=grupos[grupos.length-1];if(!g||g.k!==k){g={k,nome:k?eqName(k):"Sem tipo de equipamento definido",cards:[]};grupos.push(g);}g.cards.push({v,peds:porVia.get(v.id)||[]});});
   if(f.area||f.fr)return{dia,grupos,ext:[],porAtribuir:[],cand,n:new Set(vs.flatMap(v=>(porVia.get(v.id)||[]).map(p=>p.id))).size};
   return{dia,grupos,ext:f.origem==="propria"?[]:ext,porAtribuir:f.origem?[]:[...new Map(porAtribuir.map(p=>[p.id,p])).values()],cand,n:doDia.length};}
