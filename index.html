@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!doctype html><html lang="pt" data-theme="light"><head><meta charset="utf-8"><script>try{if(localStorage.getItem("cpsa_tema")==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>Pedidos de Transporte CPSA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -235,7 +235,7 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywher
 .maq-res h3{font-size:14px;margin:6px 0 2px!important}.maq-res .chip{font-size:11.5px;padding:2px 8px}.maq-res .note{padding:6px 10px;font-size:12.5px}
 .maq-res table{font-size:12.5px}.maq-res td,.maq-res th{padding:5px 8px!important}.maq-res td small{font-size:11px}.maq-res .def{font-size:11.5px}
 .plan-slot{height:calc(100vh - 170px);min-height:420px}
-#planHost{position:fixed;z-index:4;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#0f1720}
+#planHost{position:fixed;z-index:4;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
 #planHost iframe{width:100%;height:100%;border:0;display:block}
 .pc-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:2px solid var(--ink);padding-bottom:6px}
 .pc-title{font-family:var(--f-display);font-size:24px;font-weight:700;letter-spacing:.05em}
@@ -597,12 +597,11 @@ td.selc input,th.selc input{width:16px;height:16px;cursor:pointer}
 <script>
 "use strict";
 try{if(localStorage.getItem("cpsa_side")==="off")window.__sideOff=true;window.__planoVista=localStorage.getItem("cpsa_plano")||"";}catch(e){}
-const TEMAS={auto:"Automático (segue o sistema)",light:"Claro",dark:"Escuro"};
-function temaAtual(){try{const t=localStorage.getItem("cpsa_tema");return TEMAS[t]?t:"auto";}catch(e){return "auto";}}
-function temaEfetivo(t){return t==="auto"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):t;}
-function syncPlanTema(){try{const f=document.querySelector("#planHost iframe");if(f&&f.contentDocument&&f.contentDocument.documentElement)f.contentDocument.documentElement.setAttribute("data-theme",temaEfetivo(temaAtual()));}catch(e){}}
-function aplicaTema(t){const r=document.documentElement;if(t==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",t);syncPlanTema();}
-try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{if(temaAtual()==="auto")syncPlanTema();});}catch(e){}
+/* tema claro por defeito em toda a plataforma, sem seguir o do computador; o escuro só com escolha no botão */
+const TEMAS={light:"Claro",dark:"Escuro"};
+function temaAtual(){try{return localStorage.getItem("cpsa_tema")==="dark"?"dark":"light";}catch(e){return "light";}}
+function syncPlanTema(){try{const f=document.querySelector("#planHost iframe");if(f&&f.contentDocument&&f.contentDocument.documentElement)f.contentDocument.documentElement.setAttribute("data-theme",temaAtual());}catch(e){}}
+function aplicaTema(t){document.documentElement.setAttribute("data-theme",t);syncPlanTema();}
 aplicaTema(temaAtual());
 /* ========== utilitários ========== */
 const $=s=>document.querySelector(s);
@@ -832,18 +831,41 @@ function analiseHtml(A,o={}){if(!A)return `<div class="note">Selecione as máqui
   ${rank.map(r=>`<tr><td><b>${esc(r.pm.id)}</b>${r.excluded?' <span class="chip c-idle">fora da conjugação guardada</span>':""}</td><td>${r.pm.trator?`<span class="plate">${esc(r.pm.trator)}</span> `:""}${esc(r.pm.pm||"")}<br><small>${esc(r.pm.desc||"")}${r.pm.mot?` · ${esc(r.pm.mot)}`:""}</small></td><td class="r num">${tn(r.pm.cap)} t</td><td class="r num">${fmtM(pmLen(r.pm))}</td><td>${r.fits?'<span class="chip c-ok">Sim</span>':`<span class="chip c-bad">Não</span> <small>${esc(r.why.join(" · "))}</small>`}</td><td class="r num">${r.fits?r.conf+" %":"—"}</td>${o.usar?`<td>${"pm:"+r.pm.id===o.sel?`<button class="btn sm pri" data-act="usarPM" data-a="${esc(r.pm.id)}">✓ Escolhido</button>`:r.fits?`<button class="btn sm" data-act="usarPM" data-a="${esc(r.pm.id)}">Usar</button>`:""}</td>`:""}</tr>`).join("")}</tbody></table></div>`:`<div class="empty">Sem conjuntos configurados no planeador.</div>`}
   <div class="def">Mesmas regras do Auxílio ao planeamento de máquinas: pesos e dimensões da Lista de Equipamentos, limites legais dos Parâmetros (altura de 4,25 m a partir de 24/03/2027), conjugações guardadas e histórico de fretes.${vg&&vg.n>1?" Com várias viagens, a combinação ótima e as rotas calculam-se no planeador.":""}</div></div>`;}
 /* módulo do planeador (página própria num quadro, ligada à mesma base de dados) */
-let planFrame=null;
-function placePlan(){const slot=document.getElementById("planSlot"),host=document.getElementById("planHost");if(!host)return;
+let planFrame=null,_planJ="";
+function planCria(){const host=document.getElementById("planHost");if(planFrame||!host)return;planFrame=document.createElement("iframe");planFrame.title="Auxílio ao planeamento";planFrame.addEventListener("load",()=>{syncPlanTema();_planJ="";planEnvia();setTimeout(applyPlanMode,50);});host.appendChild(planFrame);
+  fetch("planeamento.html").then(r=>{if(!r.ok)throw 0;return r.text();}).then(t=>{planFrame.srcdoc=t.replace('data-theme="light"',`data-theme="${temaAtual()}"`);}).catch(()=>{planFrame.src="planeamento.html";});}
+/* prepara o quadro em segundo plano pouco depois de entrar, para abrir de imediato */
+let _planPre=false;
+function planPrepara(){if(_planPre||planFrame||S.boot!=="ready"||!role()||role()==="obra"||!S.loaded.pedidos||!S.loaded.sl)return;_planPre=true;setTimeout(planCria,2500);}
+function placePlan(){planPrepara();const slot=document.getElementById("planSlot"),host=document.getElementById("planHost");if(!host)return;
   if(!slot){host.hidden=true;return;}
-  if(!planFrame){planFrame=document.createElement("iframe");planFrame.title="Auxílio ao planeamento";planFrame.addEventListener("load",()=>{syncPlanTema();setTimeout(applyPlanMode,50);});host.appendChild(planFrame);
-    fetch("planeamento.html").then(r=>{if(!r.ok)throw 0;return r.text();}).then(t=>{planFrame.srcdoc=t;}).catch(()=>{planFrame.src="planeamento.html";});}
+  planCria();planEnvia();
   const r=slot.getBoundingClientRect();host.style.top=r.top+"px";host.style.left=r.left+"px";host.style.width=r.width+"px";host.style.height=Math.max(320,window.innerHeight-r.top-12)+"px";host.hidden=false;applyPlanMode();}
+/* O Planeamento de rotas lê os pedidos "Entregar máquina" por agendar diretamente daqui; não há lista à parte.
+   ocup: minutos já ocupados por dia em cada conjunto porta-máquinas, com o que está no plano. */
+const PLAN_PEND=["Aprovado","Por agendar"];
+function planDados(){const pt=x=>x?{lat:x.lat,lon:x.lon}:null,hj=todayKey(),dt=(v,sem)=>v?(sem?toInput(v).slice(0,10):toInput(v)):"";
+  const mq=S.d.pedidos.filter(p=>p.tipo==="maquina"&&!p.arquivado&&PLAN_PEND.includes(p.estado)&&(p.maquinas||[]).length);
+  const peds=mq.map(p=>({id:p.id,num:p.numero||"",comb:p.combId||"",nums:p.maquinas.map(m=>m.num),nomes:p.maquinas.map(m=>m.label||String(m.num)),orig:p.localCarga||p.coordCarga||"",dest:p.localDescarga||p.coordDescarga||"",o:pt(ptLoc(p.localCarga,p.coordCarga)),d:pt(ptLoc(p.localDescarga,p.coordDescarga)),
+    disp:dt(p.maqDisp,false),ent:dt(p.pretendidaEm,p.pretendidaSemHora),urg:p.prioridade==="urgente",semDest:!!p.destinoPendente,obra:M.obra[p.obraId]?`${M.obra[p.obraId].codigo} · ${M.obra[p.obraId].nome}`:""})).sort((a,b)=>(a.ent||"9")<(b.ent||"9")?-1:1);
+  const ocup={},vis=new Set();S.d.pedidos.forEach(p=>{const v=String(p.recurso?.viaturaId||"");if(!v.startsWith("pm:")||p.arquivado||!p.previstoInicio||![...PLAN,"Em execução"].includes(p.estado))return;const c=p.combId?p.combId+v:"";if(c&&vis.has(c))return;if(c)vis.add(c);
+    const ds=diasDoPedido(p),o=ocup[v.slice(3)]=ocup[v.slice(3)]||{};ds.forEach(k=>{if(k<hj)return;const min=ds.length>1?780:Math.max(30,Math.round(((fimPrevisto(p)||0)-Date.parse(p.previstoInicio))/60000)||0);o[k]=Math.min(780,(o[k]||0)+min);});});
+  const folga=[];for(let i=0,k=hj;i<120;i++,k=addDays(k,1))if(fimSem(k))folga.push(k);
+  return {hoje:hj,peds,ocup,folga,pode:!!can.log()};}
+function planEnvia(){try{const w=planFrame&&planFrame.contentWindow;if(!w||!w.cpsaPedidos||S.boot!=="ready"||!S.loaded.pedidos)return;const d=planDados(),j=JSON.stringify(d);if(j===_planJ)return;_planJ=j;w.cpsaPedidos(JSON.parse(j));}catch(e){console.warn(e);}}
+/* chamadas feitas pelo quadro */
+function planVerPedido(id){A.ped(id);}
+function planNovo(nums){S.form=novoForm();A.setTipo("maquina");(nums||[]).forEach(n=>{if(!S.form.maquinas.includes(n))A.maqTog(n);});S.modal=null;location.hash="novo";render();}
+async function planAgendar(ids,pm,dia){if(!can.log()){toast("Sem permissão para agendar.","bad");return;}doRender();const ps=ids.map(i=>M.ped[i]);if(ps.some(p=>!p||!PLAN_PEND.includes(p.estado))){toast("Um dos pedidos já não está por agendar. A lista foi atualizada.","bad");_planJ="";planEnvia();return;}
+  const c=ps[0].combId;if(ps.length===1&&!c||c&&ps.every(p=>p.combId===c)){planAtrib(ids[0],pm,dia);return;}
+  S.agSel=new Set(ids);A.combAbrir();if(S.modal&&S.modal.t==="combinar")S.modal.depois={pm,dia};}
+function planAtrib(id,pm,dia){S.f.ag.data=dia;A.assignTo(id,"pm:"+pm);}
 let planMode="maq";
 function applyPlanMode(){try{const d=planFrame&&planFrame.contentDocument;if(!d||!d.head)return;if(!d.getElementById("pmHide")){const st=d.createElement("style");st.id="pmHide";st.textContent=".modsw{display:none!important}";d.head.appendChild(st);}
   const b=d.querySelector('.modsw [data-mod="'+planMode+'"]');if(b&&!b.classList.contains("active"))b.click();}catch(e){}}
 function vPlaneamento(mode){if(role()==="obra")return denied();planMode=mode;
   const T=mode==="viagens"?["Auxílio aos tempos de viagens","Quantas viagens e entregas cabem por dia ou por semana dentro dos tempos de condução e repouso (Reg. 561/2006 e DL 237/2007), com o disco diário de cada motorista."]
-    :["Auxílio ao planeamento de máquinas","Simulador de cargas, conjugações e rotas dos porta-máquinas, lista de equipamentos e parâmetros legais. Os pedidos “Entregar máquina” enviados pela Logística aparecem em Simulador › Planeamento de rotas, marcados “Pedido”."];
+    :["Auxílio ao planeamento de máquinas","Simulador de cargas, conjugações e rotas dos porta-máquinas, lista de equipamentos e parâmetros legais. O Planeamento de rotas lê sozinho os pedidos de máquinas por agendar."];
   return `<div class="phead"><div><h1>${T[0]}</h1><p>${T[1]}</p></div></div><div id="planSlot" class="plan-slot"></div>`;}
 
 const sortOrd=(a,b)=>(a.ordem??99)-(b.ordem??99)||String(a.nome).localeCompare(b.nome,"pt");
@@ -3235,7 +3257,7 @@ function pedAcoes(P){const b=[];const L=can.log(),e=P.estado;
   if(e==="Rascunho"&&podeEditar(P))b.push(`<button class="btn pri" data-act="submeter" data-a="${P.id}">Submeter pedido</button>`);
   if(L&&e==="Pendente de aprovação")b.push(`<button class="btn" data-act="decidir" data-a="${P.id}|devolver">Devolver</button><button class="btn bad" data-act="decidir" data-a="${P.id}|rejeitar">Rejeitar</button><button class="btn pri" data-act="decidir" data-a="${P.id}|aprovar">Aprovar</button>`);
   if(L&&partCorr(P))b.push(`<button class="btn" data-act="partCor" data-a="${P.id}">Corrigir quantidades</button>`);
-  if(L&&P.tipo==="maquina"&&["Aprovado","Por agendar",...PLAN].includes(e))b.push(`<button class="btn" data-act="toPlaneador" data-a="${P.id}">${P.planeador?"Reenviar":"Enviar"} ao planeador de rotas</button>`);
+  if(L&&P.tipo==="maquina"&&PLAN_PEND.includes(e))b.push(`<button class="btn" data-act="abrirPlan">Ver no planeamento de rotas</button>`);
   if(L&&["Aprovado","Por agendar"].includes(e))b.push(`<button class="btn pri" data-act="agendar" data-a="${P.id}">Agendar</button>`);
   if(L&&e===EST_PRE)b.push(`<button class="btn" data-act="agendar" data-a="${P.id}">Alterar pré-planeamento</button><button class="btn pri" data-act="planEnviar" data-a="${P.id}">Enviar para aprovação</button>`);
   if(L&&e===EST_APR)b.push(`<button class="btn" data-act="agendar" data-a="${P.id}">Alterar planeamento</button><button class="btn" data-act="planDevolver" data-a="${P.id}">Devolver ao pré-planeamento</button><button class="btn pri" data-act="planAprovar" data-a="${P.id}">Aprovar planeamento</button>`);
@@ -3306,7 +3328,7 @@ function agendarBody(P,m){const F=m.f;P={...P,fds:!!F.fds};const P0=P,multi=pedM
   const vLab=v=>v.virtual?`${v.pm.id} · porta-máquinas ${v.pm.pm||""} · ${(v.pm.cap/1000).toFixed(0)} t · ${v.matricula}${vZona(v)?" · "+(M.zona[vZona(v)]?.nome||""):""}`:`${v.matricula||v.ident}${vReboques(v)?" + "+vReboques(v):""} · ${vTag(v)}${vZona(v)?" · "+(M.zona[vZona(v)]?.nome||""):""}${v.motorista?" · "+v.motorista:""}${(v.disponibilidade||"disponivel")!=="disponivel"?" (indisponível)":""}`;const vLabOld=v=>v.virtual?`${v.pm.id} · porta-máquinas ${v.pm.pm||""} · ${(v.pm.cap/1000).toFixed(0)} t · ${v.matricula}`:`${v.ident}${v.matricula?" · "+v.matricula:""} · ${eqName(v.equipamentoId)}${(v.disponibilidade||"disponivel")!=="disponivel"?" (indisponível)":""}`;
   const mots=[...new Set(viaturasAll().map(v=>v.motorista).filter(Boolean))];
   return `<p class="muted" style="margin:0">${esc(destTxt(P))} · ${chipT(P)} ${esc(matDesc(P)||"—")} · ${janTxt(P)?`disponível desde ${janTxt(P)} · `:""}${janT(P)?"entregar até":"pretendido"} ${fmtPed(P.pretendidaEm,P.pretendidaSemHora)}</p>
-  ${P.tipo==="maquina"?`<section class="form-sec"><header><h3>Máquinas e conjuntos</h3></header><div style="display:block">${analiseHtml(A,{usar:true,sel:F.origem==="propria"?F.viaturaId:""})}<div class="row" style="margin-top:8px"><button class="btn" data-act="toPlaneador" data-a="${P.id}">${P.planeador?"Reenviar":"Enviar"} ao planeador de rotas</button><button class="btn ghost" data-act="abrirPlan">Abrir o planeador</button></div></div></section>`:""}
+  ${P.tipo==="maquina"?`<section class="form-sec"><header><h3>Máquinas e conjuntos</h3></header><div style="display:block">${analiseHtml(A,{usar:true,sel:F.origem==="propria"?F.viaturaId:""})}<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="abrirPlan">Abrir o planeamento de rotas</button></div></div></section>`:""}
   ${partSec(P,F)}${seqNota(P,m)}${(()=>{const n=numOr(P.nCargas)||1;if(n<2||P.cargaTot||partTipo(P)||!["Aprovado","Por agendar"].includes(P.estado))return "";const k=Math.min(n,Math.max(1,numOr(F.nAtribuir)||n));const ini=fromInput(F.inicio),fim=fromInput(F.fim);const step=ini&&fim&&fim>ini?(Date.parse(fim)-Date.parse(ini))/k:(numOr(F.durCarga)||CFG().duracaoPadraoH)*3600000;
     return `<section class="form-sec"><header><h3>Cargas (${n})</h3></header><div>${fld("modal.f.nAtribuir","Cargas a atribuir a esta viatura",{type:"select",opts:Array.from({length:n},(_,i)=>[String(n-i),n-i===n?`Todas as ${n} cargas`:`${n-i} de ${n} carga(s)`])})}${fld("modal.f.durCarga","Duração de cada carga (h)",{type:"number",min:0.25,step:"any",dis:!!(ini&&fim),hint:ini&&fim?"Com conclusão prevista, o período é dividido pelas cargas.":"Usada para encadear as cargas a partir do início."})}
      <div class="full"><small>Cada carga passa a ser uma linha (${esc(P.numero)} · 1/${n} … ${n}/${n}).${k<n?` Ficam ${n-k} carga(s) por agendar, que pode atribuir a outra viatura.`:""}</small>${ini?`<div class="mono" style="font-size:12px;margin-top:4px">${Array.from({length:k},(_,i)=>`Carga ${i+1}: ${fmtT(new Date(Date.parse(ini)+i*step).toISOString())}–${fmtT(new Date(Date.parse(ini)+(i+1)*step).toISOString())}`).join(" · ")}</div>`:""}</div></div></section>`;})()}
@@ -3402,7 +3424,7 @@ const A={
   permRepor(){S.permF={};PERFIS_CFG.forEach(r=>{S.permF[r]={pag:{...PERM_DEF[r].pag},aco:{...PERM_DEF[r].aco}};});toast("Predefinição reposta. Grave para aplicar.");render();},
   anularForm(){S.modal={t:"anularForm"};render();},
   doAnularForm(){const id=S.form&&S.form.id,ipd=S.form&&S.form._ipd;S.form=null;S.modal=null;toast(id?"Edição cancelada.":"Pedido anulado.");const volta=ipd?"importar":"pedidos";if(location.hash!=="#"+volta)location.hash=volta;else render();},
-  tema(){const ord=["auto","light","dark"];const n=ord[(ord.indexOf(temaAtual())+1)%3];try{localStorage.setItem("cpsa_tema",n);}catch(e){}aplicaTema(n);toast("Tema: "+TEMAS[n]);render();},
+  tema(){const n=temaAtual()==="dark"?"light":"dark";try{localStorage.setItem("cpsa_tema",n);}catch(e){}aplicaTema(n);toast("Tema: "+TEMAS[n]);render();},
   sort(a){const[id,k]=a.split("|");const s=S.sort[id];S.sort[id]={k,d:s&&s.k===k&&s.d==="asc"?"desc":"asc"};S.pg[id]=0;render();},
   page(a){const[id,d]=a.split("|");S.pg[id]=Math.max(0,(S.pg[id]||0)+ +d);render();},
   menu(){if(matchMedia("(max-width:900px)").matches){S.menu=!S.menu;}else{S.sideOff=!S.sideOff;try{localStorage.setItem("cpsa_side",S.sideOff?"off":"on");}catch(e){}}render();},
@@ -3631,12 +3653,13 @@ const A={
   combMover(a){const m=S.modal;if(!m||m.t!=="combinar")return;const[k,d]=a.split("|").map(Number);const j=k+d;if(j<0||j>=m.ordem.length)return;if(m.stops[m.ordem[k]].t!==m.stops[m.ordem[j]].t)return;[m.ordem[k],m.ordem[j]]=[m.ordem[j],m.ordem[k]];render();},
   combRepor(){const m=S.modal;if(m&&m.sug){m.ordem=[...m.sug];render();}},
   async combOk(){const m=S.modal;if(!m||m.t!=="combinar"||m.calc)return;const ps=m.ids.map(id=>M.ped[id]);if(ps.some(p=>!p||!["Aprovado","Por agendar"].includes(p.estado))){m.err="Um dos pedidos mudou de estado entretanto. Feche e volte a selecionar.";return render();}
-    const T=combTotais(m);const cid=rid();const paragens=m.ordem.map(i=>({t:m.stops[i].t,pid:m.stops[i].pid,nome:m.stops[i].nome||""}));
+    const T=combTotais(m);const cid=rid(),dep=m.depois;const paragens=m.ordem.map(i=>({t:m.stops[i].t,pid:m.stops[i].pid,nome:m.stops[i].nome||""}));
     const ordD=paragens.filter(s=>s.t==="d").map(s=>s.pid);const tot=ps.length;const tt=nowISO();
     const combRota={paragens,km:T.km!=null?Math.round(T.km*10)/10:null,min:T.min,fonte:m.fonte,validadaEm:tt,validadaPor:S.me.id};
     for(const p of ps){const outros=ps.filter(x=>x.id!==p.id).map(x=>x.numero).join(", ");
       await savePed(p,{combId:cid,combIdx:ordD.indexOf(p.id)+1,combTot:tot,combRota,historico:hist(p,"Carga combinada",`Com ${outros} · ${combRota.km!=null?combRota.km+" km · ":""}${fmtMin(T.min)}`)});}
-    S.modal=null;S.agSel=new Set();toast(`Carga combinada: ${ps.map(p=>p.numero).join(", ")}. Arraste um dos cartões para um camião para agendar a carga toda.`);render();},
+    S.modal=null;S.agSel=new Set();toast(`Carga combinada: ${ps.map(p=>p.numero).join(", ")}. ${dep?"Confirme agora o agendamento.":"Arraste um dos cartões para um camião para agendar a carga toda."}`);render();
+    if(dep){for(let i=0;i<30&&!ps.every(p=>M.ped[p.id]&&M.ped[p.id].combId===cid);i++){await new Promise(r=>setTimeout(r,100));doRender();}if(!S.modal)planAtrib(ps[0].id,dep.pm,dep.dia);}},
   async combSeparar(id){hideCtx();const P=M.ped[id];if(!P||!P.combId||!can.log())return;const sib=combSib(P);const ag=sib.filter(x=>[...PLAN,"Em execução","Concluído"].includes(x.estado));
     if(ag.length){toast(`Não é possível separar: ${ag.map(x=>x.numero+" ("+x.estado+")").join(", ")}. Desagende primeiro.`,"bad");return;}
     for(const x of sib)await savePed(x,{combId:null,combIdx:null,combTot:null,combRota:null,historico:hist(x,"Carga separada",`Deixou de estar combinada com ${sib.filter(y=>y.id!==x.id).map(y=>y.numero).join(", ")}`)});
@@ -3662,11 +3685,6 @@ const A={
   maqGrupo(gid){const F=S.form,g=PS.groups.find(x=>x.id===gid);if(!F||!g)return;(g.match||[]).forEach(pat=>{const rx=new RegExp(String(pat).replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*"),"i");const e=CAT().find(x=>rx.test(x.marca+" "+x.modelo+" "+x.desc)&&!F.maquinas.includes(x.num));if(e)F.maquinas.push(e.num);});render();},
   usarPM(id){const f=S.modal&&S.modal.f;if(!f)return;const pm=PS.pm.find(x=>x.id===id);f.origem="propria";f.viaturaId="pm:"+id;f.equipamentoId=f.equipamentoId||"porta-maquinas";if(pm&&pm.mot&&!f.motorista)f.motorista=pm.mot;render();},
   abrirPlan(){S.modal=null;location.hash="planeamento";},
-  async toPlaneador(id){const P=M.ped[id];if(!P||P.tipo!=="maquina")return;
-    const cur=PS.req.filter(r=>!(r.src==="pedido"&&r.pedidoId===P.id)).filter(r=>r.num||r.tipo||r.orig||r.dest);
-    const add=(P.maquinas||[]).map(m=>({tipo:m.classe,num:m.num,orig:P.localCarga||"",dest:P.localDescarga||"",disp:P.maqDisp?toInput(P.maqDisp):"",entregar:P.pretendidaEm?toInput(P.pretendidaEm):"",obs:`${P.numero} · ${M.obra[P.obraId]?.codigo||""}`,src:"pedido",pedidoId:P.id,pedNum:P.numero}));
-    await W(()=>db.doc("sl/req").set({v:[...cur,...add]}),`${add.length} máquina(s) de ${P.numero} enviadas para o planeador de rotas.`);
-    await savePed(P,{planeador:{enviadoEm:nowISO(),por:S.me.id,n:add.length},historico:hist(P,P.planeador?"Reenviado para o planeador de rotas":"Enviado para o planeador de rotas",`${add.length} máquina(s)`)});render();},
   cliente(id){const x=id?M.cli[id]:null;S.modal={t:"cliente",id:id||null,f:x?{...x,ativo:x.ativo!==false,mat:Object.fromEntries((x.materiais||[]).map(k=>[k,true]))}:{nome:"",contacto:"",obs:"",ativo:true,mat:{}}};render();},
   fornecedor(id){const x=id?M.forn[id]:null;S.modal={t:"fornecedor",id:id||null,f:x?{...x,morada:fornLoc(x).m,coord:fornLoc(x).c,ativo:x.ativo!==false}:{nome:"",contacto:"",morada:"",coord:"",obs:"",ativo:true}};render();},
   async addBox(){const v=String(S.tmpBox||"").trim();if(!v)return;const bx=[...(CFG().boxes||[])];if(!bx.includes(v))bx.push(v);await W(()=>db.doc("cfg/geral").set({...CFG(),boxes:bx}),"Box adicionada.");S.tmpBox="";render();},

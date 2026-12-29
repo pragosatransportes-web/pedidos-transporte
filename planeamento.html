@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="pt" data-theme="light"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script>/* Módulo da plataforma Pedidos de Transporte CPSA: usa a base de dados e a identificação da página principal */
 (function(){try{if(!window.claude&&window.parent!==window&&window.parent.claude){var P=window.parent.claude;window.claude={use:function(n){return P.use(n);}};}}catch(e){}})();</script>
 <title>CPSA Planeamento</title>
@@ -58,6 +58,7 @@
   .conf-bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),#ffd36b)}
   .flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .between{justify-content:space-between}
+  .modeBtn.active{background:var(--acc);color:#12202e;border-color:var(--acc)}
   .subtabs{display:flex;gap:4px;margin-bottom:14px;border-bottom:1px solid var(--line)}
   .subtabs button{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:8px 14px;cursor:pointer;font-size:13px;font-weight:600;margin-bottom:-1px}
   .subtabs button:hover{color:var(--txt)}
@@ -90,6 +91,19 @@
   .modsw button:hover{color:var(--txt)}
   .modsw button.active{background:var(--acc);color:#12202e}
   @media(max-width:720px){.modsw{margin-left:0;width:100%}.modsw button{flex:1}}
+/* Tema claro (escolhido no botão de tema da plataforma) */
+:root[data-theme="light"]{color-scheme:light;
+  --bg:#F3F5F8; --panel:#FFFFFF; --panel2:#F7F9FB; --line:#E1E6EC;
+  --txt:#17212B; --mut:#5A6672; --acc:#D98E10; --acc2:#2C5CA6;
+  --ok:#2E7A4E; --warn:#A86A12; --dang:#B42318; --chip:#E6EBF0}
+:root[data-theme="light"] header{background:#FFFFFF}
+:root[data-theme="light"] .p-ok{color:#2E7A4E}:root[data-theme="light"] .p-warn{color:#8A5200}:root[data-theme="light"] .p-dang{color:#B42318}
+:root[data-theme="light"] #mv{--drive:#2C5CA6;--work:#B7791F;--pause:#1F8A78;--rest:#6B7682;--warn:#C0541B;--ok:#2E7A4E}
+:root[data-theme="light"] [style*="#4ade80"],:root[data-theme="light"] [style*="#86efac"]{color:#2E7A4E!important}
+:root[data-theme="light"] [style*="#fbbf24"],:root[data-theme="light"] [style*="#fcd34d"]{color:#A86A12!important}
+:root[data-theme="light"] [style*="#f87171"]{color:#B42318!important}
+:root[data-theme="light"] [style*="#93c5fd"]{color:#2C5CA6!important}
+:root[data-theme="light"] .msel-panel,:root[data-theme="light"] .dlg{box-shadow:0 10px 28px rgba(23,33,43,.18)}
 </style>
 
 <header>
@@ -117,11 +131,11 @@
 <!-- ============ SIMULADOR ============ -->
 <section id="sim" class="tab active">
   <div class="flex" style="gap:6px;margin-bottom:16px">
-    <button class="btn ghost modeBtn active" data-m="quick">🔎 Consulta rápida</button>
-    <button class="btn ghost modeBtn" data-m="plan">🗺️ Planeamento de rotas</button>
+    <button class="btn ghost modeBtn active" data-m="plan">🗺️ Planeamento de rotas <span id="pedConta"></span></button>
+    <button class="btn ghost modeBtn" data-m="quick">🔎 Consulta rápida</button>
   </div>
 
-  <div id="simQuick">
+  <div id="simQuick" style="display:none">
   <div class="grid g2">
     <div class="card">
       <h2>1 · Equipamentos a transportar</h2>
@@ -154,7 +168,7 @@
       </select>
     </div>
     <div class="flex" style="gap:8px">
-      <button class="ghost btn" id="btnToPedidos">➕ Enviar p/ pedidos do Planeador</button>
+      <button class="ghost btn" id="btnToPedidos">➕ Criar pedido com estas máquinas</button>
       <button class="btn" id="btnRun">▶ Calcular</button>
     </div>
   </div>
@@ -162,24 +176,18 @@
   <div id="results"></div>
   </div><!-- /simQuick -->
 
-  <div id="simPlan" style="display:none">
+  <div id="simPlan">
     <div class="card">
       <div class="flex between">
-        <h2 style="margin:0">Pedidos de transporte</h2>
-        <div class="flex">
-          <input type="file" id="filePedido" accept=".xlsx,.xls" style="display:none">
-          <button class="btn mini" id="btnImportPedido">📥 Importar pedido (Excel)</button>
-          <button class="ghost btn mini" id="btnDemoReq">exemplo</button>
-          <button class="ghost btn mini" id="btnAddReq">+ Adicionar</button>
-          <button class="ghost btn mini" id="btnClearReq">limpar</button>
-        </div>
+        <h2 style="margin:0">Pedidos de máquinas por agendar</h2>
+        <button class="ghost btn mini" id="btnNovoPed">+ Novo pedido</button>
       </div>
-      <p class="small muted">Pool único de pedidos — junta as <b>duas fontes</b>: <span class="tag" style="color:#93c5fd">Excel</span> (importar) e <span class="tag" style="color:#fcd34d">Manual</span> (à mão aqui, ou enviados da <b>Consulta Rápida</b>). O motor otimiza <b>tudo em conjunto</b> e pode conjugar viagens entre as duas fontes. Para combinar, importe o Excel com «substituir» <b>desligado</b>.</p>
-      <div id="pedidoImportArea"></div>
+      <p class="small muted">Lidos dos pedidos “Entregar máquina” da plataforma, sempre atualizados. Desmarque os que não quer incluir nesta otimização.</p>
       <div class="scrollx"><table id="reqTable">
-        <thead><tr><th>#</th><th>Tipo</th><th>Máquina</th><th>Origem</th><th>Destino</th><th>Disponível desde</th><th>Entregar até</th><th>Obs / Período</th><th></th></tr></thead>
+        <thead><tr><th><input type="checkbox" id="pedTodos" style="width:auto" aria-label="Incluir todos"></th><th>Pedido</th><th>Máquina</th><th>Origem</th><th>Destino</th><th>Disponível desde</th><th>Entregar até</th></tr></thead>
         <tbody></tbody>
       </table></div>
+      <div id="reqAntigos"></div>
       <div class="flex between" style="margin-top:12px">
         <span class="small muted" id="reqCount"></span>
         <button class="btn" id="btnPlan">⚙️ Otimizar conjugações e rotas</button>
@@ -544,7 +552,6 @@
 })();
 </script>
 <script src="taco.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="catalogo.js"></script>
 <script src="pm-regras.js"></script>
 <script>
@@ -799,9 +806,9 @@ function moveTrip(id,pmId){
     const motivos=[];
     if(overW)motivos.push('Peso '+(t.peso/1000).toFixed(1)+' t excede a capacidade útil ('+(pm.cap/1000).toFixed(1)+' t)');
     if(overL)motivos.push('Comprimento '+t.comp.toFixed(1)+' m excede o comprimento de carga ('+pmLen(pm).toFixed(1)+' m)');
-    return askConfirm('⚠ ATENÇÃO — '+pm.id+' ('+pm.trator+') fica fora dos limites para esta viagem:\n\n• '+motivos.join('\n• ')+'\n\nQuer mesmo atribuir esta carga ao '+pm.id+'?',()=>{t.assigned=pmId;renderPlan();},()=>renderPlan());
+    return askConfirm('⚠ ATENÇÃO — '+pm.id+' ('+pm.trator+') fica fora dos limites para esta viagem:\n\n• '+motivos.join('\n• ')+'\n\nQuer mesmo atribuir esta carga ao '+pm.id+'?',()=>{MOV[t.key]=pmId;t.assigned=pmId;renderPlan();},()=>renderPlan());
   }
-  t.assigned=pmId; renderPlan();
+  MOV[t.key]=pmId; t.assigned=pmId; renderPlan();
 }
 function saveBtnHTML(){return '<div class="flex" style="margin-top:14px;gap:10px;align-items:center"><button class="btn" onclick="saveResultToHistory()">💾 Guardar no histórico</button><span id="saveHistMsg" class="small muted"></span></div>';}
 function saveResultToHistory(){
@@ -1236,13 +1243,7 @@ function goEditSpec(n){document.querySelector('[data-tab="cat"]').click();showSu
 document.getElementById('btnRun').onclick=runEngine;
 document.getElementById('btnToPedidos').onclick=()=>{
   if(!SEL.length){alert('Selecione equipamentos primeiro.');return;}
-  const orig=rotaVal('origem'), dest=rotaVal('destino');
-  const n=SEL.length;
-  SEL.forEach(num=>{const e=byNum(num);ST.req.push({tipo:e.classe,num,orig,dest,disp:'',entregar:'',obs:'',src:'manual'});});
-  save(); SEL=[]; renderSel(); renderMselList();
-  document.querySelector('.modeBtn[data-m="plan"]').click(); renderReqTable();
-  const rc=document.getElementById('reqCount'); if(rc)rc.innerHTML='<span class="pill p-ok">✔ '+n+' equipamento(s) enviados da Consulta Rápida</span> '+rc.textContent;
-  document.getElementById('reqTable').scrollIntoView({block:'center'});
+  pai('planNovo',[...SEL]);
 };
 
 /* ================= PLANEADOR DE ROTAS ================= */
@@ -1253,163 +1254,53 @@ document.querySelectorAll('.modeBtn').forEach(b=>b.onclick=()=>{
   document.getElementById('simPlan').style.display=b.dataset.m==='plan'?'':'none';
   if(b.dataset.m==='plan') renderReqTable();
 });
-const ALLCLASSES=[...new Set(CATALOGO.map(e=>e.classe))].sort();
+/* Pedidos "Entregar máquina" por agendar, entregues pela página principal (planEnvia). Não há lista própria. */
+let PED={hoje:'',peds:[],ocup:{},folga:[],pode:false}, PED_FORA=new Set(), PED_PT={}, MOV={};
+function pai(f,...a){ try{ if(window.parent!==window&&typeof window.parent[f]==='function') return window.parent[f](...a); }catch(e){ console.warn(e); } alert('Abra o planeamento a partir da plataforma Pedidos de Transporte.'); }
+const escH=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+window.cpsaPedidos=function(d){
+  PED=d; PED_PT={};
+  d.peds.forEach(p=>{ [[p.orig,p.o],[p.dest,p.d]].forEach(([n,c])=>{ const k=normLoc(n); if(k&&c&&!PED_PT[k]) PED_PT[k]={lat:c.lat,lon:c.lon,nome:n}; }); });
+  renderReqTable(); if(PLAN) planRoutes();
+};
+const pedMaq=p=>p.nums.map(n=>byNum(n)).filter(Boolean);
+const pedOk=p=>pedMaq(p).length>0&&!p.semDest&&p.dest;
+const pedAntigos=()=>ST.req.filter(r=>r.num&&r.src!=='pedido');
 function renderReqTable(){
-  const tb=document.querySelector('#reqTable tbody');
-  if(!ST.req.length) ST.req.push({tipo:'',num:'',orig:'',dest:'',disp:'',entregar:''});
-  tb.innerHTML=ST.req.map((r,i)=>{
-    const clsOpts='<option value="">— tipo —</option>'+ALLCLASSES.map(c=>`<option ${r.tipo===c?'selected':''}>${c}</option>`).join('');
-    let pool=CATALOGO.filter(e=>!r.tipo||e.classe===r.tipo);
-    if(r.num&&!pool.some(e=>e.num===r.num)){const e=byNum(r.num);if(e)pool=[e,...pool];}
-    const machOpts='<option value="">— máquina —</option>'+pool.sort((a,b)=>(a.marca+a.modelo).localeCompare(b.marca+b.modelo)).map(e=>`<option value="${e.num}" ${r.num===e.num?'selected':''}>${eqLabel(e)}</option>`).join('');
-    const semMaq = !r.num && (r.tipo||r.orig||r.dest);
-    const srcTag = r.src==='pedido'?`<br><span class="tag" style="font-size:9px;color:#86efac">Pedido ${(r.pedNum||'').replace(/</g,'')}</span>`:r.src==='excel'?'<br><span class="tag" style="font-size:9px;color:#93c5fd">Excel</span>':r.src==='manual'?'<br><span class="tag" style="font-size:9px;color:#fcd34d">Manual</span>':'';
-    return `<tr${semMaq?' style="background:rgba(217,138,0,.10)"':''}>
-      <td>${i+1}${srcTag}</td>
-      <td><select data-i="${i}" data-f="tipo" style="min-width:150px">${clsOpts}</select></td>
-      <td><select data-i="${i}" data-f="num" style="min-width:180px">${machOpts}</select></td>
-      <td><input data-i="${i}" data-f="orig" list="origens" value="${(r.orig||'').replace(/"/g,'&quot;')}" style="min-width:110px" placeholder="origem"></td>
-      <td><input data-i="${i}" data-f="dest" value="${(r.dest||'').replace(/"/g,'&quot;')}" style="min-width:110px" placeholder="destino"></td>
-      <td><input type="datetime-local" data-i="${i}" data-f="disp" value="${r.disp||''}"></td>
-      <td><input type="datetime-local" data-i="${i}" data-f="entregar" value="${r.entregar||''}"></td>
-      <td><input data-i="${i}" data-f="obs" value="${(r.obs||'').replace(/"/g,'&quot;')}" style="min-width:130px" placeholder="—"></td>
-      <td><span class="x link" style="color:var(--dang);cursor:pointer" data-del="${i}">✕</span></td></tr>`;
-  }).join('');
-  tb.querySelectorAll('select,input').forEach(el=>{
-    el.onchange=()=>{const i=+el.dataset.i,f=el.dataset.f;ST.req[i][f]=el.value;
-      if(f==='tipo')ST.req[i].num='';
-      if(f==='num'&&el.value&&!ST.req[i].orig&&ST.eqLoc[el.value])ST.req[i].orig=ST.eqLoc[el.value].loc;
-      save();if(f==='tipo'||f==='num')renderReqTable();};
-  });
-  tb.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{ST.req.splice(+x.dataset.del,1);save();renderReqTable();});
-  tb.querySelectorAll('[data-f="orig"],[data-f="dest"]').forEach(el=>attachLocAutocomplete(el));
-  document.getElementById('reqCount').textContent=`${ST.req.filter(r=>r.num).length} pedido(s) com máquina · ${ST.req.length} linha(s)`;
+  const L=PED.peds, ok=L.filter(pedOk), inc=ok.filter(p=>!PED_FORA.has(p.id));
+  document.querySelector('#reqTable tbody').innerHTML=L.map(p=>{
+    const m=pedMaq(p), av=[];
+    if(m.length<p.nums.length) av.push('máquina fora da Lista de Equipamentos');
+    if(p.semDest||!p.dest) av.push('destino por definir');
+    else if(!p.o||!p.d) av.push('sem coordenadas: '+[!p.o?'origem':'',!p.d?'destino':''].filter(Boolean).join(' e '));
+    if(p.ent&&p.ent.slice(0,10)<PED.hoje) av.push('prazo ultrapassado');
+    return `<tr><td><input type="checkbox" style="width:auto" data-inc="${escH(p.id)}" ${!pedOk(p)?'disabled':PED_FORA.has(p.id)?'':'checked'} aria-label="Incluir ${escH(p.num)}"></td>
+      <td><a class="link" data-ver="${escH(p.id)}"><b>${escH(p.num)}</b></a>${p.urg?' <span class="pill p-dang">urgente</span>':''}${p.comb?' <span class="tag">carga combinada</span>':''}</td>
+      <td>${p.nums.map((n,i)=>{const e=byNum(n),s=e&&specOf(e);return escH(e?eqLabel(e):p.nomes[i])+(s?` <span class="muted small">${(s.peso/1000).toFixed(1)} t · ${s.c} m</span>`:'');}).join('<br>')}</td>
+      <td>${escH(p.orig||'—')}</td><td>${escH(p.dest||'—')}</td><td>${fmtPrazo(p.disp)}</td><td>${fmtPrazo(p.ent)}${av.length?`<div class="small" style="color:var(--dang)">${av.join(' · ')}</div>`:''}</td></tr>`;
+  }).join('')||'<tr><td colspan="7" class="muted">Não há pedidos de máquinas por agendar. Crie-os em “Novo pedido”, tipo Máquinas.</td></tr>';
+  const t=document.getElementById('pedTodos'); t.checked=ok.length>0&&inc.length===ok.length; t.indeterminate=inc.length>0&&inc.length<ok.length; t.disabled=!ok.length;
+  document.getElementById('reqCount').textContent=`${inc.length} de ${L.length} pedido(s) incluído(s) · ${inc.reduce((a,p)=>a+p.nums.length,0)} máquina(s)`;
+  document.getElementById('btnPlan').disabled=!inc.length;
+  document.getElementById('pedConta').textContent=L.length?`(${L.length})`:'';
+  const O=pedAntigos();
+  document.getElementById('reqAntigos').innerHTML=O.length?`<details class="note"><summary>${O.length} máquina(s) da lista antiga (Excel ou manual) que não são pedidos</summary><p>Já não entram na otimização. Se ainda forem precisas, crie-as em “Novo pedido”.</p><ul>${O.map(r=>`<li>${escH(byNum(r.num)?eqLabel(byNum(r.num)):r.num)}: ${escH(r.orig||'—')} → ${escH(r.dest||'—')}${r.entregar?' · até '+fmtDT(r.entregar):''}</li>`).join('')}</ul><button class="ghost btn mini" onclick="limpaAntigos()">Apagar a lista antiga</button></details>`:'';
 }
-document.getElementById('btnAddReq').onclick=()=>{ST.req.push({tipo:'',num:'',orig:'',dest:'',disp:'',entregar:'',src:'manual'});save();renderReqTable();};
-document.getElementById('btnDemoReq').onclick=()=>{
-  const pick=rx=>{const e=CATALOGO.find(x=>rx.test(x.marca+' '+x.modelo+' '+x.desc));return e?e.num:'';};
-  ST.req=[
-    {tipo:'Pavimentadora',num:pick(/Super 1800/),orig:'Leiria',dest:'Évora',disp:'',entregar:'2026-08-10T08:00'},
-    {tipo:'Cilindro',num:pick(/HD 13/i),orig:'Leiria',dest:'Évora',disp:'',entregar:'2026-08-10T08:00'},
-    {tipo:'Bobcat',num:pick(/R220/),orig:'Leiria',dest:'Évora',disp:'',entregar:'2026-08-10T08:00'},
-    {tipo:'Escavadora de rastos',num:pick(/EC 480/),orig:'Évora',dest:'Marinha Grande',disp:'2026-08-11T08:00',entregar:''},
-    {tipo:'Escavadora de rastos',num:pick(/EC 220/),orig:'Santarém',dest:'Leiria',disp:'',entregar:'2026-08-09T17:00'}
-  ].map(r=>({...r,src:'manual'}));save();renderReqTable();
-};
-document.getElementById('btnPlan').onclick=planRoutes;
-document.getElementById('btnClearReq').onclick=()=>{askConfirm('Limpar todos os pedidos?',()=>{ST.req=[];save();renderReqTable();document.getElementById('planResults').innerHTML='';});};
-
-/* ---------- IMPORTAR PEDIDO (Excel padronizado) ---------- */
-function jsNorm(s){return (s==null?'':s).toString().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/º/g,'o').replace(/ª/g,'a').replace(/[:.]/g,'').toLowerCase().trim().replace(/\s+/g,' ');}
-function tipoToClasse(t){const s=jsNorm(t);
-  if(s.includes('cilindro'))return 'Cilindro';
-  if(s.includes('pavimentadora'))return 'Pavimentadora';
-  if(s.includes('fresadora')||s.includes('wirtgen'))return 'Fresadora';
-  if(s.includes('bobcat'))return 'Bobcat';
-  if(s.includes('retro'))return 'Retroescavadora';
-  if(s.includes('giratoria pneus')||s.includes('escavadora pneus'))return 'Escavadora de pneus';
-  if(s.includes('giratoria')||s.includes('escavadora')||s.includes('girat'))return 'Escavadora de rastos';
-  if(s.includes('carregadora')||s.includes('pa carreg'))return 'Pá carregadora';
-  if(s.includes('dumper'))return 'Dumper articulado';
-  if(s.includes('bulldozer')||s.includes('buldozer'))return 'Bulldozer';
-  if(s.includes('motonivel')||s.includes('niveladora'))return 'Motoniveladora';
-  if(s.includes('plataf'))return 'Plataforma elevatória';
-  if(s.includes('manitou')||s.includes('telesc'))return 'Manitou / Telescópica';
-  if(s.includes('britad'))return 'Britador móvel';
-  if(s.includes('crivo'))return 'Crivo móvel';
-  if(s.includes('perfura')||s.includes('roc'))return 'Equip. perfuração';
-  return '';
-}
-function periodoToTime(p){const s=jsNorm(p);
-  const m=s.match(/(\d{1,2})\s*[h:]\s*(\d{2})?/); if(m)return (m[1].padStart(2,'0'))+':'+((m[2]||'00'));
-  if(s.includes('1a hora')||s.includes('1 hora')||s.includes('primeira')||s.includes('manha'))return '08:00';
-  if(s.includes('final do dia')||s.includes('fim do dia')||s.includes('tarde'))return '18:00';
-  return '';
-}
-function toISODate(v){
-  if(v instanceof Date && !isNaN(v)) return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0');
-  const s=(v==null?'':v).toString().trim(); if(!s)return '';
-  let m=s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/); if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
-  m=s.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); if(m)return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
-  return '';
-}
-let PEDIDO_WB=null;
-document.getElementById('btnImportPedido').onclick=()=>{ if(typeof XLSX==='undefined'){alert('Leitor de Excel indisponível.');return;} document.getElementById('filePedido').click(); };
-document.getElementById('filePedido').onchange=(ev)=>{
-  const file=ev.target.files[0]; if(!file)return;
-  const rd=new FileReader();
-  rd.onload=()=>{ try{
-    PEDIDO_WB=XLSX.read(new Uint8Array(rd.result),{type:'array',cellDates:true});
-    const def=PEDIDO_WB.SheetNames.find(n=>!parsePedidoSheet(n).error)||PEDIDO_WB.SheetNames[0];
-    const sel=`<select id="pedSheet" style="width:auto">${PEDIDO_WB.SheetNames.map(n=>`<option ${n===def?'selected':''}>${n}</option>`).join('')}</select>`;
-    document.getElementById('pedidoImportArea').innerHTML=`<div class="card" style="margin:10px 0;background:var(--panel2)">
-      <div class="flex" style="gap:10px;align-items:center;flex-wrap:wrap"><b>${file.name}</b> · <b>Folha:</b> ${sel}
-        <label class="flex small" style="gap:5px;margin:0;align-items:center"><input type="checkbox" id="pedReplace" checked style="width:auto;margin:0"> substituir pedidos existentes</label></div>
-      <div id="pedInfo" style="margin-top:8px"></div></div>`;
-    document.getElementById('pedSheet').onchange=importSheetDirect;
-    importSheetDirect();
-  }catch(e){document.getElementById('pedidoImportArea').innerHTML=`<div class="warnbox">Erro a ler o Excel: ${e.message}</div>`;} };
-  rd.readAsArrayBuffer(file); ev.target.value='';
-};
-function parsePedidoSheet(sheetName){
-  const ws=PEDIDO_WB.Sheets[sheetName];
-  const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
-  // localizar linha de sub-cabeçalho (com TIPO + DESIGNAÇÃO + Nº OBRA)
-  let hRow=-1;
-  for(let r=0;r<aoa.length;r++){const N=aoa[r].map(jsNorm);
-    if(N.includes('tipo')&&N.includes('designacao')&&N.filter(c=>c==='no obra').length>=1){hRow=r;break;}}
-  if(hRow<0) return {error:'Não encontrei o cabeçalho padrão (DE/PARA/EQUIPAMENTO). Confirme que é o ficheiro de pedido.'};
-  const H=aoa[hRow].map(jsNorm);
-  const idxAll=v=>H.map((c,i)=>c===v?i:-1).filter(i=>i>=0);
-  const obraNums=idxAll('no obra'), desigObras=idxAll('designacao obra');
-  const cols={deObra:obraNums[0],paraObra:obraNums[1],deDesig:desigObras[0],paraDesig:desigObras[1],
-    eqTipo:H.indexOf('tipo'),eqNum:H.indexOf('no'),eqDesig:H.indexOf('designacao')};
-  const findCol=(keys,rows)=>{for(const r of rows){if(!aoa[r])continue;const N=aoa[r].map(jsNorm);for(let i=0;i<N.length;i++)if(keys.some(k=>N[i]===k||N[i].includes(k)))return i;}return -1;};
-  cols.dia=findCol(['dia'],[hRow-1,hRow-2,hRow]);
-  cols.periodo=findCol(['periodo'],[hRow-1,hRow-2,hRow]);
-  cols.obs=findCol(['observacoes','observacao','obs'],[hRow-1,hRow-2,hRow]);
-  const out=[]; let lastDate='';
-  for(let r=hRow+1;r<aoa.length;r++){const row=aoa[r]||[];
-    const firstTxt=jsNorm((row.find(x=>x!=='' && x!=null)||''));
-    if(firstTxt.includes('equipas')||firstTxt.includes('encarregado')||firstTxt.startsWith('eq'))break;
-    const tipoT=(row[cols.eqTipo]||'').toString().trim();
-    const numT=(row[cols.eqNum]!=null?row[cols.eqNum]:'').toString().trim();
-    const desigT=(cols.eqDesig>=0?(row[cols.eqDesig]||''):'').toString().trim();
-    if(!tipoT&&!numT&&!desigT)continue;
-    const di=cols.dia>=0?toISODate(row[cols.dia]):''; if(di)lastDate=di;
-    const perT=cols.periodo>=0?(row[cols.periodo]||'').toString().trim():'';
-    const obsT=cols.obs>=0?(row[cols.obs]||'').toString().trim():'';
-    const orig=(cols.deDesig>=0?(row[cols.deDesig]||''):'').toString().trim()||(cols.deObra>=0?(row[cols.deObra]||''):'').toString().trim();
-    const dest=(cols.paraDesig>=0?(row[cols.paraDesig]||''):'').toString().trim()||(cols.paraObra>=0?(row[cols.paraObra]||''):'').toString().trim();
-    // resolver máquina
-    let num='', classe='';
-    const numKey=numT.replace(/\s+/g,'');
-    if(numKey&&byNum(numKey)){num=numKey;classe=byNum(numKey).classe;}
-    else if(desigT){const e=CATALOGO.find(x=>jsNorm(x.marca+' '+x.modelo+' '+x.desc).includes(jsNorm(desigT))&&jsNorm(desigT).length>4);if(e){num=e.num;classe=e.classe;}}
-    if(!classe)classe=tipoToClasse(tipoT)||tipoToClasse(desigT);
-    const t=periodoToTime(perT);
-    const entregar=(lastDate?lastDate+'T'+(t||'12:00'):'');
-    const obsParts=[perT,obsT,(!num&&(numT||desigT)?('Eq '+(numT||'')+' '+desigT).trim():'')].filter(Boolean);
-    out.push({tipo:classe,num,orig,dest,disp:'',entregar,obs:obsParts.join(' · '),src:'excel',_desig:desigT,_tipoT:tipoT,_resolved:!!num});
-  }
-  return {rows:out};
-}
-function importSheetDirect(){
-  const name=document.getElementById('pedSheet').value;
-  const info=document.getElementById('pedInfo');
-  const res=parsePedidoSheet(name);
-  if(res.error){info.innerHTML=`<span class="pill p-dang">${res.error}</span>`;return;}
-  const replace=document.getElementById('pedReplace').checked;
-  const clean=res.rows.map(({_desig,_tipoT,_resolved,...r})=>r);
-  if(replace)ST.req=clean; else ST.req=ST.req.concat(clean);
-  save(); renderReqTable();
-  const resolved=res.rows.filter(r=>r._resolved).length;
-  info.innerHTML=`<span class="pill p-ok">✔ ${res.rows.length} pedido(s) importados — cada linha = uma máquina</span> <span class="small muted">${resolved} com máquina do catálogo · ${res.rows.length-resolved} por confirmar (linha a amarelo na tabela abaixo)</span>`;
-  document.getElementById('reqTable').scrollIntoView({block:'center'});
-}
+function limpaAntigos(){askConfirm('Apagar a lista antiga de máquinas? Os pedidos da plataforma não são alterados.',()=>{ST.req=[];save();renderReqTable();});}
+document.getElementById('reqTable').addEventListener('change',e=>{
+  const id=e.target.dataset.inc;
+  if(id){ e.target.checked?PED_FORA.delete(id):PED_FORA.add(id); }
+  else if(e.target.id==='pedTodos') PED.peds.filter(pedOk).forEach(p=>e.target.checked?PED_FORA.delete(p.id):PED_FORA.add(p.id));
+  else return;
+  renderReqTable(); if(PLAN) planRoutes();
+});
+document.addEventListener('click',e=>{ const a=e.target.closest&&e.target.closest('[data-ver]'); if(a) pai('planVerPedido',a.dataset.ver); });
+document.getElementById('btnNovoPed').onclick=()=>pai('planNovo',[]);
+document.getElementById('btnPlan').onclick=()=>{ planRoutes(); document.getElementById('planResults').scrollIntoView({block:'start',behavior:'smooth'}); };
 
 function normLoc(s){return (s||'').toString().trim().toLowerCase().replace(/\s+/g,' ');}
 function fmtDT(s){return s?s.replace('T',' ').slice(0,16):'—';}
+function fmtPrazo(s){return !s?'—':fmtDate(s)+(s.length>10&&s.slice(11,16)!=='00:00'?' '+s.slice(11,16):'');}
 function fmtDate(s){if(!s)return '—';const p=s.slice(0,10).split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:s;}
 /* Aceita coordenadas coladas diretamente no campo (ex.: "38.9876, -8.9876" ou "38.9876 -8.9876").
    Também tolera vírgula decimal quando o separador é claro (ex.: "38,9876 -8,9876"). */
@@ -1431,6 +1322,7 @@ function parseCoords(s){
 function locResolve(name){
   const c=parseCoords(name); if(c) return c;   // coordenadas coladas diretamente
   const n=normLoc(name); if(!n)return null;
+  if(PED_PT[n]) return PED_PT[n];              // local de um pedido: coordenadas do próprio pedido
   let hit=ST.locais.find(l=>normLoc(l.nome)===n);
   if(!hit) hit=ST.locais.find(l=>l.nome&&normLoc(l.nome).length>=3&&(n.includes(normLoc(l.nome))||normLoc(l.nome).includes(n)));
   return (hit&&hit.lat!=null&&hit.lon!=null)?hit:null;
@@ -1578,28 +1470,37 @@ function tripCycle(t){
 }
 function dPlus(dstr,n){ const p=(dstr||'').slice(0,10).split('-'); if(p.length<3)return dstr; const dt=new Date(Date.UTC(+p[0],+p[1]-1,+p[2])); dt.setUTCDate(dt.getUTCDate()+n); return dt.toISOString().slice(0,10); }
 function dCmp(a,b){ a=(a||'').slice(0,10); b=(b||'').slice(0,10); return a<b?-1:a>b?1:0; }
-function planDays(list){
+function planDays(list,pmId){
   /* dias de serviço pelo motor partilhado (Reg. 561/2006 + DL 237/2007): pausas 4h30/45, condução diária,
      amplitude 13 h (repouso 11 h) e carga/descarga como outro trabalho. Uma viagem que não caiba num dia
      de serviço fica marcada (_overDay) e empurra o dia seguinte. */
-  const today=new Date().toISOString().slice(0,10);
+  const today=PED.hoje||hojeLocal();
   const v=velEff(), man=Math.round((ST.tManobra||2)*30);
   const base={origem:'origem',destino:'destino',vel:v,carga:man,descarga:man,fixo:0,regresso:true,n:1,
     condMax:Math.round((ST.condMaxDia||9)*60),pausaApos:Math.round((ST.pausaApos||4.5)*60),pausaDur:Math.round((ST.pausaDur||0.75)*60),
     useExt:false,useRed:false,ext0:0,red0:0};
   const from=st=>st?{cont0:st.cont,dia0:st.day,amp0:st.amp,work0:st.work}:{cont0:0,dia0:0,amp0:0,work0:0};
   let curDate=null, dayIdx=0, st=null;
+  const oc=PED.ocup[pmId]||{}, folga=new Set(PED.folga);
+  // serviço já planeado nesse dia para o conjunto: conta na amplitude e no trabalho; condução estimada em metade
+  const doDia=d=>oc[d]?{cont0:0,dia0:Math.round(oc[d]/2),amp0:oc[d],work0:0}:null;
   list.forEach(t=>{
     const cyc=tripCycle(t); t._driveH=cyc.driveH; t._round=cyc.round; t._late=false; t._overDay=false; t._rests=0;
     const earliest=(t.disp&&t.disp.slice(0,10))||today;
     const floor=dCmp(earliest,today)>0?earliest:today;
     if(curDate===null){ curDate=floor; dayIdx=1; st=null; }
     else if(dCmp(floor,curDate)>0){ curDate=floor; dayIdx++; st=null; }
+    // sábados, domingos e feriados só se o prazo for nesse dia
+    const salta=()=>{ let g=0; while(folga.has(curDate)&&(t.entregar||'').slice(0,10)!==curDate&&g++<30){ curDate=dPlus(curDate,1); if(st){dayIdx++;st=null;} } };
+    salta();
     if(cyc.driveH!=null){
       const q={...base,dIda:Math.round(t.km/v*60),dVolta:Math.round((cyc.round-t.km)/v*60)};
-      let r=Taco.simulate({...q,...from(st)});
       const hasRest=x=>x.ev.some(e=>e.type==='repouso');
-      if(st && hasRest(r)){ curDate=dPlus(curDate,1); dayIdx++; st=null; r=Taco.simulate({...q,...from(null)}); }
+      let r,g=0;
+      for(;;){ const ini=st?from(st):doDia(curDate); r=Taco.simulate({...q,...(ini||from(null))});
+        if(!ini||!hasRest(r)||g++>60) break;
+        curDate=dPlus(curDate,1); if(st)dayIdx++; st=null; salta(); }
+      t._ocup=!st&&!!oc[curDate];
       const rests=r.ev.filter(e=>e.type==='repouso').length;
       t._date=curDate; t._day=dayIdx; t._work=r.end/60; t._rests=rests; t._overDay=rests>0;
       t._pausas=r.s.nPause;
@@ -1616,49 +1517,81 @@ function pmLen(p){ return p.compTot!=null?p.compTot:(p.deck!=null?p.deck:99); }
 function pickPMfor(peso,comp){const c=[...ST.pm].sort((a,b)=>a.cap-b.cap);for(const p of c){if(peso<=p.cap&&comp<=pmLen(p))return p;}return null;}
 function tripLabel(t){return t.items.map(i=>i.label).join(' + ');}
 
+const mesmoLoc=(a,b)=>{ if(normLoc(a)===normLoc(b))return true; const k=kmBetween(a,b); return k!=null&&k<1; };
+const locUn=l=>l.reduce((o,x)=>o.some(y=>mesmoLoc(x,y))?o:o.concat([x]),[]);
+function perms(a){ return a.length<2?[a]:a.flatMap((x,i)=>perms(a.filter((_,j)=>j!==i)).map(p=>[x,...p])); }
+/* melhor ordem: primeiro todas as cargas, depois todas as descargas, com a menor volta (inclui o regresso à origem) */
+function melhorRota(O,D){
+  let best=null;
+  for(const o of perms(O)) for(const d of perms(D)){ const s=[...o,...d]; let km=0;
+    for(let i=1;i<s.length&&km!=null;i++){ const k=kmBetween(s[i-1],s[i]); km=k==null?null:km+k; }
+    if(km==null) return {stops:[...O,...D],km:null,ciclo:null};
+    const v=kmBetween(s[s.length-1],s[0]), c=km+(v||0); if(!best||c<best.ciclo) best={stops:s,km,ciclo:c}; }
+  return best;
+}
+function fazViagem(ids,items,O,D,disp,entregar){
+  const peso=items.reduce((a,i)=>a+i.peso,0), comp=items.reduce((a,i)=>a+i.comp,0)+Math.max(0,items.length-1)*(ST.loadGap||0);
+  O=locUn(O); D=locUn(D); const r=melhorRota(O,D);
+  return {ids,items,O,D,disp,entregar,peso,comp,stops:r.stops,km:r.km,ciclo:r.ciclo,orig:r.stops[0],dest:r.stops[r.stops.length-1],poupa:0};
+}
+/* junta duas viagens se couberem num conjunto, se as datas forem compatíveis e se poupar quilómetros */
+function tentaJuntar(a,b){
+  if(a.partido||b.partido) return null;
+  const n=a.items.length+b.items.length, comp=a.comp+b.comp+(ST.loadGap||0);
+  if(!pickPMfor(a.peso+b.peso,comp)) return null;
+  const disp=maxStr(a.disp,b.disp), ent=minStr(a.entregar,b.entregar);
+  if(disp&&ent&&dCmp(disp,ent)>0) return null;
+  const O=locUn([...a.O,...b.O]), D=locUn([...a.D,...b.D]); if(O.length>3||D.length>3) return null;
+  const igual=O.length===1&&D.length===1;
+  const perto=l=>l.every(x=>l.every(y=>{const k=kmBetween(x,y);return k!=null&&k<=ST.chainKm;}));
+  if(!igual&&!(perto(O)&&perto(D))) return null;
+  const t=fazViagem([...a.ids,...b.ids],[...a.items,...b.items],O,D,disp,ent);
+  const p=t.ciclo!=null&&a.ciclo!=null&&b.ciclo!=null?a.ciclo+b.ciclo-t.ciclo:null;
+  if(!igual&&!(p>0)) return null;
+  t.poupa=a.poupa+b.poupa+(p||0); t.ganho=p==null?0.5:p+(igual?0.5:0); return t;
+}
 function planRoutes(){
-  const reqs=ST.req.filter(r=>r.num).map(r=>{const e=byNum(r.num);const s=specOf(e);
-    return {e,num:r.num,label:eqLabel(e),classe:e.classe,peso:s.peso,comp:s.c,larg:s.l,alt:s.a,
-            orig:r.orig||'',dest:r.dest||'',disp:r.disp||'',entregar:r.entregar||'',src:r.src||'manual'};});
-  if(!reqs.length){document.getElementById('planResults').innerHTML='<div class="card warnbox">Adicione pedidos com máquina selecionada.</div>';return;}
-  const MAXCAP=Math.max(...ST.pm.map(p=>p.cap)), MAXDECK=Math.max(...ST.pm.map(p=>pmLen(p)));
-  const routes={};
-  reqs.forEach(r=>{const k=normLoc(r.orig)+'||'+normLoc(r.dest);(routes[k]=routes[k]||{orig:r.orig,dest:r.dest,items:[]}).items.push(r);});
+  const R=document.getElementById('planResults');
+  if(!ST.pm.length){R.innerHTML='<div class="card warnbox">Não há conjuntos porta-máquinas definidos em Parâmetros.</div>';return;}
+  const inc=PED.peds.filter(p=>pedOk(p)&&!PED_FORA.has(p.id));
+  if(!inc.length){PLAN=null;R.innerHTML='';return;}
+  // unidade = pedido, ou carga já combinada: viaja junta
+  const G={}; inc.forEach(p=>{const k=p.comb||p.id;(G[k]=G[k]||[]).push(p);});
   let trips=[];
-  Object.values(routes).forEach(rt=>{
-    const items=[...rt.items].sort((a,b)=>b.peso-a.peso);
-    const gap=ST.loadGap||0;
-    let rtrips=[];
-    items.forEach(m=>{
-      let placed=false;
-      for(const t of rtrips){
-        const w=t.peso+m.peso;
-        const sumc=t.sumc+m.comp;
-        const need=sumc+Math.max(0,t.items.length)*gap; // folga entre cada máquina no estrado
-        if(w<=MAXCAP&&need<=MAXDECK){t.items.push(m);t.peso=w;t.sumc=sumc;t.comp=need;t.entregar=minStr(t.entregar,m.entregar);t.disp=maxStr(t.disp,m.disp);placed=true;break;}}
-      if(!placed)rtrips.push({orig:rt.orig,dest:rt.dest,items:[m],peso:m.peso,sumc:m.comp,comp:m.comp,entregar:m.entregar,disp:m.disp});
-    });
-    rtrips.forEach(t=>trips.push(t));
+  Object.values(G).forEach(ps=>{
+    const items=ps.flatMap(p=>pedMaq(p).map(e=>{const s=specOf(e);return {num:e.num,label:eqLabel(e),classe:e.classe,peso:s.peso,comp:s.c,ped:p.num,pid:p.id};}));
+    const cria=it=>fazViagem(ps.map(p=>p.id),it,ps.map(p=>p.orig),ps.map(p=>p.dest),ps.reduce((a,p)=>maxStr(a,p.disp),''),ps.reduce((a,p)=>minStr(a,p.ent),''));
+    const t=cria(items);
+    if(pickPMfor(t.peso,t.comp)||items.length===1){trips.push(t);return;}
+    // não cabe num só conjunto: mostra em quantas viagens teria de ser dividido
+    const bins=[]; [...items].sort((a,b)=>b.peso-a.peso).forEach(m=>{const b=bins.find(b=>{const x=[...b,m];return pickPMfor(x.reduce((a,i)=>a+i.peso,0),x.reduce((a,i)=>a+i.comp,0)+(x.length-1)*(ST.loadGap||0));});b?b.push(m):bins.push([m]);});
+    bins.forEach((b,i)=>{const x=cria(b);x.partido=`${i+1}/${bins.length}`;trips.push(x);});
   });
-  trips.forEach(t=>{const pm=pickPMfor(t.peso,t.comp);t.pm=pm;t.excede=!pm;
-    const L=combinedLoad(t.items.map(i=>i.num));t.legal=classify(L,t.entregar||t.disp);t.pilot=pilotCar(L,pm||ST.pm[0]);
-    t.km=kmBetween(t.orig,t.dest);});
+  const sep=trips.reduce((a,t)=>a+(t.ciclo||0),0);
+  for(;;){ let m=null; for(let i=0;i<trips.length;i++)for(let j=i+1;j<trips.length;j++){const t=tentaJuntar(trips[i],trips[j]);if(t&&(!m||t.ganho>m.t.ganho))m={t,i,j};}
+    if(!m)break; trips=trips.filter((_,k)=>k!==m.i&&k!==m.j).concat([m.t]); }
+  trips.forEach(t=>{const pm=pickPMfor(t.peso,t.comp);t.pm=pm;t.excede=!pm;t.key=t.items.map(i=>i.pid+':'+i.num).sort().join('|');
+    const L=combinedLoad(t.items.map(i=>i.num));t.legal=classify(L,t.entregar||t.disp);t.pilot=pilotCar(L,pm||ST.pm[0]);});
   trips.sort((a,b)=>{const ea=a.entregar||'9999',eb=b.entregar||'9999';if(ea!==eb)return ea<eb?-1:1;return (a.disp||'')<(b.disp||'')?-1:1;});
-  // atribuição inicial otimizada (encadeamento por proximidade) → t.assigned
-  const initSched={};ST.pm.forEach(p=>initSched[p.id]=[]);
+  // atribuição inicial: escolhas manuais primeiro, depois encadeamento por proximidade, depois o conjunto menos ocupado
+  const S0={};ST.pm.forEach(p=>S0[p.id]=[]);
+  const carga=p=>S0[p.id].length+Object.keys(PED.ocup[p.id]||{}).length;
   trips.forEach((t,i)=>{ t.id=i; t.assigned=null; if(t.excede)return;
     const compat=ST.pm.filter(p=>t.peso<=p.cap&&t.comp<=pmLen(p));
-    const cand=compat.filter(p=>initSched[p.id].length>0).map(p=>({p,dh:dhTo(initSched[p.id].slice(-1)[0].dest,t.orig)}))
-                     .filter(x=>x.dh!=null&&x.dh<=ST.chainKm).sort((a,b)=>a.dh-b.dh);
-    let chosen=cand.length?cand[0].p:compat.sort((a,b)=>initSched[a.id].length-initSched[b.id].length)[0];
-    if(chosen){t.assigned=chosen.id;initSched[chosen.id].push(t);}
+    const cand=compat.filter(p=>S0[p.id].length>0).map(p=>({p,dh:dhTo(S0[p.id].slice(-1)[0].dest,t.orig)})).filter(x=>x.dh!=null&&x.dh<=ST.chainKm).sort((a,b)=>a.dh-b.dh);
+    const chosen=ST.pm.find(p=>p.id===MOV[t.key])||(cand.length?cand[0].p:compat.sort((a,b)=>carga(a)-carga(b)||a.cap-b.cap)[0]);
+    if(chosen){t.assigned=chosen.id;S0[chosen.id].push(t);}
   });
-  PLAN={routes,trips};
+  PLAN={trips,sep};
   renderPlan();
 }
+function agendarViagem(id){ const t=PLAN&&PLAN.trips.find(x=>x.id===id); if(t&&t.assigned) pai('planAgendar',[...new Set(t.ids)],t.assigned,t._date||PED.hoje); }
+const pedsDe=t=>[...new Map(t.items.map(i=>[i.pid,i.ped])).entries()];
+const pedLinks=t=>pedsDe(t).map(([id,n])=>`<a class="link" data-ver="${escH(id)}">${escH(n)}</a>`).join(' + ');
+const rotaTxt=t=>t.stops.map(x=>escH(x||'—')).join(' → ');
 function renderPlan(){
   if(!PLAN)return;
-  const routes=PLAN.routes, trips=PLAN.trips;
+  const trips=PLAN.trips;
   const sched={};ST.pm.forEach(p=>sched[p.id]=[]);
   trips.forEach(t=>{if(t.assigned&&sched[t.assigned])sched[t.assigned].push(t);});
   ST.pm.forEach(p=>sched[p.id].sort((a,b)=>{const ea=a.entregar||'9999',eb=b.entregar||'9999';if(ea!==eb)return ea<eb?-1:1;return (a.disp||'')<(b.disp||'')?-1:1;}));
@@ -1669,43 +1602,37 @@ function renderPlan(){
   trips.forEach(a=>trips.forEach(b=>{if(a!==b&&a.dest&&b.orig){const dh=dhTo(a.dest,b.orig);
     if(dh!=null&&dh<=ST.chainKm){const k=tripLabel(a)+'>'+tripLabel(b);if(!seen.has(k)){seen.add(k);chains.push([a,b,dh]);}}}}));
   const km={loadedKm,deadKm,unknown};
-  const nReq=trips.reduce((a,t)=>a+t.items.length,0);
-  const nConj=Object.values(routes).filter(r=>r.items.length>1).length;
+  const conj=trips.filter(t=>pedsDe(t).length>1);
+  const nReq=new Set(trips.flatMap(t=>t.ids)).size, poupa=trips.reduce((a,t)=>a+(t.poupa||0),0);
   const excede=trips.filter(t=>t.excede);
   const totalKm=km.loadedKm+km.deadKm;
   let html=`<div class="grid g3" style="margin-top:16px">
     <div class="kpi"><div class="l">Pedidos</div><div class="n">${nReq}</div></div>
     <div class="kpi"><div class="l">Viagens necessárias</div><div class="n">${trips.length}</div></div>
-    <div class="kpi"><div class="l">Rotas com conjugação</div><div class="n">${nConj}</div></div>
+    <div class="kpi"><div class="l">Km poupados com conjugação</div><div class="n">${Math.round(poupa)}</div></div>
   </div>
   <div class="grid g3" style="margin-top:0">
     <div class="kpi"><div class="l">Km carregados</div><div class="n" style="font-size:22px">${km.loadedKm||0}<span style="font-size:13px"> km</span></div></div>
     <div class="kpi"><div class="l">Km vazios (retorno/posicion.)</div><div class="n" style="font-size:22px;color:${(km.deadKm||0)>0?'var(--warn)':'var(--acc)'}">${km.deadKm||0}<span style="font-size:13px"> km</span></div></div>
     <div class="kpi"><div class="l">Km totais estimados</div><div class="n" style="font-size:22px">${totalKm}<span style="font-size:13px"> km</span></div></div>
   </div>`;
-  LAST_MISSING_LOCS = unresolvedLocs(trips.flatMap(t=>[t.orig,t.dest]));
-  if(km.unknown) html+=`<div class="note">${km.unknown} viagem(ns) sem distância.${LAST_MISSING_LOCS.length?` Faltam coordenadas para: ${LAST_MISSING_LOCS.map(x=>'<b>'+(x||'—')+'</b>').join(', ')}.`:''}
-    <div style="margin-top:6px">Preencha em <b>Parâmetros › Locais</b>${LAST_MISSING_LOCS.length?` <button class="ghost btn mini" onclick="addLocsAndGo()">➕ Adicionar estes locais e preencher</button>`:''} — ou cole as coordenadas (ex.: <code>38.98, -8.98</code>) diretamente no campo <b>Origem/Destino</b> do pedido.</div></div>`;
-  html+=`<div class="card"><h2>Conjugações por rota</h2>`;
-  Object.values(routes).forEach(rt=>{
-    const rtrips=trips.filter(t=>normLoc(t.orig)===normLoc(rt.orig)&&normLoc(t.dest)===normLoc(rt.dest));
-    const rkm=kmBetween(rt.orig,rt.dest);
-    const srcs=[...new Set(rt.items.map(m=>m.src||'manual'))];
-    const crossBadge = srcs.length>1 ? ' <span class="pill p-warn" title="Conjuga pedidos das duas origens">⇄ cruza Excel + Manual</span>' : '';
-    html+=`<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px">
-      <div class="flex between"><b>${rt.orig||'—'} → ${rt.dest||'—'}${rkm!=null?` <span class="tag">${rkm} km</span>`:''}${crossBadge}</b><span class="pill p-mut">${rt.items.length} máq · ${rtrips.length} viagem(ns)</span></div>
-      <div style="margin-top:6px">${rt.items.map(m=>`<span class="chip">${m.label}</span>`).join('')}</div>
-      ${rtrips.some(t=>t.items.length>1)?'<div class="small" style="color:#4ade80;margin-top:6px">✔ máquinas empilhadas numa só viagem: '+rtrips.filter(t=>t.items.length>1).map(t=>tripLabel(t)).join(' | ')+'</div>':''}
-    </div>`;
-  });
+  LAST_MISSING_LOCS = unresolvedLocs(trips.flatMap(t=>t.stops));
+  if(km.unknown) html+=`<div class="note">${km.unknown} viagem(ns) sem distância.${LAST_MISSING_LOCS.length?` Faltam coordenadas para: ${LAST_MISSING_LOCS.map(x=>'<b>'+escH(x||'—')+'</b>').join(', ')}.`:''}
+    <div style="margin-top:6px">Preencha em <b>Parâmetros › Locais</b>${LAST_MISSING_LOCS.length?` <button class="ghost btn mini" onclick="addLocsAndGo()">➕ Adicionar estes locais e preencher</button>`:''} — ou indique as coordenadas no próprio pedido.</div></div>`;
+  html+=`<div class="card"><h2>Conjugações propostas</h2>`;
+  html+=conj.length?conj.map(t=>`<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px">
+      <div class="flex between"><b>${pedLinks(t)}</b><span class="pill p-ok">${t.poupa>0?'poupa '+Math.round(t.poupa)+' km':'mesma rota'}</span></div>
+      <div class="small" style="margin-top:4px">${rotaTxt(t)}</div>
+      <div style="margin-top:6px">${t.items.map(m=>`<span class="chip">${escH(m.label)}</span>`).join('')}</div></div>`).join('')
+    :'<p class="small muted" style="margin:0">Nenhum pedido se pode juntar: não cabem no mesmo conjunto, as datas não coincidem ou não se poupam quilómetros.</p>';
   html+=`</div>`;
   html+=`<div class="card"><div class="flex between"><h2 style="margin:0">Plano por conjunto (ordenado por prazo)</h2><button class="ghost btn mini" onclick="planRoutes()">↺ Reotimizar</button></div>
-    <p class="small muted">O plano é otimizado automaticamente, mas podes <b>mover cada viagem</b> entre PM01/02/03 no seletor «mover p/» — os km, prazos e encadeamentos recalculam. Se atribuíres a um conjunto que excede o peso/comprimento (marcado ⚠), aparece um <b>alerta a confirmar</b> antes de avançar.</p>
+    <p class="small muted">Os dias contam com o que já está planeado para cada conjunto e saltam fins de semana e feriados. Pode <b>mover cada viagem</b> para outro conjunto; se exceder o peso ou o comprimento (⚠), é pedida confirmação. <b>Agendar</b> abre a janela de agendamento já preenchida; nada fica no plano antes de confirmar.</p>
     <div class="grid g3">`;
   let fleetDays=0, fleetLate=0, fleetNoCoord=false, fleetDrive=0;
   ST.pm.forEach(p=>{
     const list=sched[p.id]||[];
-    planDays(list);
+    planDays(list,p.id);
     const daysNeeded=list.length?Math.max(...list.map(t=>t._day)):0;
     fleetDays=Math.max(fleetDays,daysNeeded);
     const dayTot={}; list.forEach(t=>{ if(t._driveH!=null){dayTot[t._day]=(dayTot[t._day]||0)+t._driveH; fleetDrive+=t._driveH;} });
@@ -1733,13 +1660,15 @@ function renderPlan(){
       const moveSel=`<select onchange="moveTrip('${t.id}',this.value)" style="width:auto;font-size:11px;padding:2px 5px">${ST.pm.map(pp=>{const ok=t.peso<=pp.cap&&t.comp<=pmLen(pp);return `<option value="${pp.id}" ${pp.id===p.id?'selected':''}>${pp.id}${ok?'':' ⚠'}</option>`;}).join('')}</select>`;
       html+=`<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)${over?';outline:1px solid var(--dang);outline-offset:2px;border-radius:6px':''}">
         ${chainMsg?`<div class="small" style="color:${dh===0?'#4ade80':'#fbbf24'}">${chainMsg}</div>`:''}
-        <div><b>${ix+1}. ${t.orig||'—'} → ${t.dest||'—'}</b>${t.km!=null?` <span class="tag">${t.km} km</span>`:''}${driveTag}</div>
-        <div class="small">${tripLabel(t)}</div>
+        <div class="small">${pedLinks(t)}${t.partido?` <span class="pill p-warn">parte ${t.partido}</span>`:''}</div>
+        <div><b>${ix+1}. ${rotaTxt(t)}</b>${t.km!=null?` <span class="tag">${t.km} km</span>`:''}${driveTag}</div>
+        <div class="small">${escH(tripLabel(t))}</div>
         <div class="small muted">${(t.peso/1000).toFixed(1)}t · ${t.legal.level!=='normal'?levelPillHTML(t.legal.level):'<span class="pill p-ok">normal</span>'} ${pilot.n>0?' · 🚨 piloto '+pilot.n+'×':''}</div>
         ${t._overDay?`<div class="small" style="color:#f87171">⚠ ida-volta ≈ ${t._driveH.toFixed(1)}h de condução + ${(ST.tManobra||2)}h de carga/descarga não cabe num dia de serviço (Reg. 561/2006: condução diária e amplitude de 13 h) — inclui ${t._rests} repouso(s) diário(s); prever pernoita ou 2.º condutor</div>`:''}
         ${over?`<div class="small" style="color:#f87171">⚠ acima do limite do ${p.id}: ${[overW?'peso > '+(p.cap/1000).toFixed(1)+'t':'',overL?'comp. > '+pmLen(p).toFixed(1)+'m':''].filter(Boolean).join(' · ')}</div>`:''}
-        ${t.entregar?`<div class="small muted"${t._late?' style="color:#f87171"':''}>⏱ entregar até ${fmtDT(t.entregar)}${t._late?' — ⚠ prazo em risco (agendado p/ '+fmtDate(t._date)+')':''}</div>`:''}${t.disp?`<div class="small muted">disp. desde ${fmtDT(t.disp)}</div>`:''}
-        <div class="flex" style="gap:5px;margin-top:5px;align-items:center"><span class="small muted">mover p/:</span>${moveSel}</div>
+        ${t.entregar?`<div class="small muted"${t._late?' style="color:#f87171"':''}>⏱ entregar até ${fmtPrazo(t.entregar)}${t._late?' — ⚠ prazo em risco (agendado p/ '+fmtDate(t._date)+')':''}</div>`:''}${t.disp?`<div class="small muted">disponível desde ${fmtPrazo(t.disp)}</div>`:''}
+        <div class="flex" style="gap:5px;margin-top:5px;align-items:center"><span class="small muted">mover p/:</span>${moveSel}${PED.pode&&!t.partido?`<button class="btn mini" style="margin-left:auto" onclick="agendarViagem(${t.id})">${pedsDe(t).length>1?'Conjugar e agendar':'Agendar'}</button>`:''}</div>
+        ${t._ocup?'<div class="small muted">O conjunto já tem serviço neste dia.</div>':''}${t.partido?'<div class="small" style="color:var(--warn)">Este pedido não cabe numa só viagem: divida-o em vários pedidos para o agendar.</div>':''}
       </div>`;
     });
     if(!list.length)html+='<div class="small muted" style="margin-top:8px">— sem viagens (move viagens para aqui) —</div>';
@@ -1753,17 +1682,17 @@ function renderPlan(){
       <div class="kpi"><div class="l">Viagens com prazo em risco</div><div class="n" style="font-size:22px;color:${fleetLate?'var(--dang)':'var(--acc)'}">${fleetLate}</div></div>
     </div>
     <p class="small muted" style="margin-top:8px">Limite diário de condução <b>${ST.condMaxDia||9}h</b> (extensível a 10h 2×/semana) · pausa de <b>${Math.round((ST.pausaDur||0.75)*60)} min</b> após <b>${ST.pausaApos||4.5}h</b> · velocidade média <b>${velEff().toFixed(0)} km/h</b> (${ST.velReducao||40}% abaixo do limite de ${ST.velLimite||80} km/h) · carga+descarga <b>${ST.tManobra||2}h</b>/viagem. Cada viagem conta <b>ida carregada + volta vazia à base</b>. Os dias são calculados pelo mesmo motor do <b>Tempo de Viagens</b>: pausa a cada 4h30, amplitude de 13 h (repouso de 11 h) e carga/descarga como outro trabalho (DL 237/2007). Encadeamentos (abaixo) reduzem estes tempos. Ajuste em <b>Parâmetros › Tempos de condução</b>.</p>
-    ${fleetNoCoord?`<div class="warnbox">Há viagens sem distância (falta coordenada de origem/destino) — os tempos de condução não foram validados.${LAST_MISSING_LOCS.length?` Em falta: ${LAST_MISSING_LOCS.map(x=>'<b>'+(x||'—')+'</b>').join(', ')}.`:''} Preencha em <b>Parâmetros › Locais</b>${LAST_MISSING_LOCS.length?` <button class="ghost btn mini" onclick="addLocsAndGo()">➕ Adicionar e preencher</button>`:''}, ou cole as coordenadas (ex.: <code>38.98, -8.98</code>) no campo Origem/Destino.</div>`:''}
+    ${fleetNoCoord?`<div class="warnbox">Há viagens sem distância (falta coordenada de origem/destino) — os tempos de condução não foram validados.${LAST_MISSING_LOCS.length?` Em falta: ${LAST_MISSING_LOCS.map(x=>'<b>'+escH(x||'—')+'</b>').join(', ')}.`:''} Preencha em <b>Parâmetros › Locais</b>${LAST_MISSING_LOCS.length?` <button class="ghost btn mini" onclick="addLocsAndGo()">➕ Adicionar e preencher</button>`:''}, ou indique as coordenadas no pedido.</div>`:''}
     ${fleetLate?'<div class="warnbox">Há viagens cujo dia de execução ultrapassa o prazo de entrega quando se respeita o limite diário de condução. Reforce com outro conjunto/motorista, antecipe a recolha, ou recorra a terceiros.</div>':''}
   </div>`;
   if(chains.length){
     html+=`<div class="card"><h2>Encadeamentos sugeridos (evitar viagem vazia)</h2>`;
-    chains.forEach(([a,b,dh])=>{html+=`<div class="note">Após entregar <b>${tripLabel(a)}</b> em <b>${a.dest}</b>, o conjunto pode recolher <b>${tripLabel(b)}</b> (sai de ${b.orig}${dh>0?`, a ≈${dh} km`:', mesmo local'}) em vez de voltar vazio.</div>`;});
+    chains.forEach(([a,b,dh])=>{html+=`<div class="note">Após entregar <b>${escH(tripLabel(a))}</b> em <b>${escH(a.dest)}</b>, o conjunto pode recolher <b>${escH(tripLabel(b))}</b> (sai de ${escH(b.orig)}${dh>0?`, a ≈${dh} km`:', mesmo local'}) em vez de voltar vazio.</div>`;});
     html+='</div>';
   }
   if(excede.length){
     html+=`<div class="card"><h2>⚠ Sem conjunto compatível</h2>`;
-    excede.forEach(t=>html+=`<div class="warnbox">${tripLabel(t)} (${(t.peso/1000).toFixed(1)} t · ${t.comp.toFixed(1)} m) excede capacidade/estrado de todos os conjuntos — transporte por terceiros ou solução dedicada.</div>`);
+    excede.forEach(t=>html+=`<div class="warnbox">${pedLinks(t)} · ${escH(tripLabel(t))} (${(t.peso/1000).toFixed(1)} t · ${t.comp.toFixed(1)} m) excede capacidade/estrado de todos os conjuntos — transporte por terceiros ou solução dedicada.</div>`);
     html+='</div>';
   }
   const viagens=[]; const hoje=new Date().toISOString().slice(0,10);
@@ -2193,19 +2122,6 @@ render();
 </script>
 
 <style id="temaClaro">
-/* Tema claro (escolhido no botão de tema da plataforma) */
-:root[data-theme="light"]{color-scheme:light;
-  --bg:#EDF0F3; --panel:#FFFFFF; --panel2:#F6F8FA; --line:#D5DBE1;
-  --txt:#17212B; --mut:#5A6672; --acc:#D98E10; --acc2:#2C5CA6;
-  --ok:#2E7A4E; --warn:#A86A12; --dang:#B42318; --chip:#E6EBF0}
-:root[data-theme="light"] header{background:#FFFFFF}
-:root[data-theme="light"] #mv{--drive:#2C5CA6;--work:#B7791F;--pause:#1F8A78;--rest:#6B7682;--warn:#C0541B;--ok:#2E7A4E}
-:root[data-theme="light"] [style*="#4ade80"],:root[data-theme="light"] [style*="#86efac"]{color:#2E7A4E!important}
-:root[data-theme="light"] [style*="#fbbf24"],:root[data-theme="light"] [style*="#fcd34d"]{color:#A86A12!important}
-:root[data-theme="light"] [style*="#f87171"]{color:#B42318!important}
-:root[data-theme="light"] [style*="#93c5fd"]{color:#2C5CA6!important}
-:root[data-theme="light"] .msel-panel,:root[data-theme="light"] .dlg{box-shadow:0 10px 28px rgba(23,33,43,.18)}
 </style>
-<script>/* tema inicial: o pai define-o depois do carregamento; antes disso segue o sistema */
-(function(){try{var t=parent.document.documentElement.getAttribute("data-theme");if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+
 </body></html>
