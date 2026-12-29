@@ -116,7 +116,7 @@ a.btn{text-decoration:none;color:inherit}
 tr.sep-d td{background:var(--ink);color:var(--panel);font-weight:700;font-size:13px;padding:7px 12px;letter-spacing:.02em}tr.sep-d td .muted{color:inherit;opacity:.75;font-weight:500}
 tr.grp{cursor:pointer;background:var(--panel2)}tr.grp:hover{background:color-mix(in srgb,var(--accent) 8%,var(--panel2))}tr.grp td{padding:10px 12px}.grp-c{display:inline-block;width:1em}tr.sub td:first-child{box-shadow:inset 3px 0 0 var(--accent)}tr.grp.sub2{background:var(--panel)}tr.grp.sub2 td{padding:8px 12px 8px 34px;box-shadow:inset 3px 0 0 var(--accent)}tr.sub3 td:first-child{box-shadow:inset 6px 0 0 var(--accent)}
 .sup-box{border:1px dashed var(--line);border-radius:14px;padding:10px;margin:0 0 14px;background:var(--panel2)}.sup-h{font-weight:600;font-size:13px;margin:0 0 8px}
-.pc-mot{all:unset;cursor:pointer;border-bottom:1px dashed currentColor}.pc-mot:hover,.pc-mot:focus-visible{color:var(--accent)}.aus-t td{padding:4px 8px}
+.pc-mot{all:unset;cursor:pointer;border-bottom:1px dashed currentColor}.pc-mot:hover,.pc-mot:focus-visible{color:var(--accent)}.aus-t td{padding:4px 8px}.aus-t input[type=date]{width:146px;min-height:34px;height:34px;padding:2px 8px;font-size:.85rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit}.aus-t td{vertical-align:middle}.aus-t tr.mud{background:color-mix(in srgb,var(--warn) 14%,transparent)}.aus-t tr:not(.mud) .aus-g{display:none}.aus-t tr.mud .aus-n{display:none}
 .fld.miss>span{color:var(--bad)}.fld.miss input,.fld.miss select,.fld.miss textarea{border-color:var(--bad)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 22%,transparent)!important}
 .fld input,.fld select,.fld textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);min-width:0}
 .fld textarea{resize:vertical}
@@ -2678,6 +2678,11 @@ async function emLotes(L,fn,n=6){const falhas=[];for(let i=0;i<L.length;i+=n)awa
 /* Oficina: viaturas/{id}.oficinas = [{id,ini,fim (opcional: sem fim = em aberto),obs,em,por}]; num dia dentro do período a viatura fica indisponível */
 function viaOfi(v,dia){return v&&dia?(v.oficinas||[]).find(o=>o.ini<=dia&&(!o.fim||dia<=o.fim))||null:null;}
 const ofiTxt=o=>`Oficina desde ${fmtD(o.ini)}${o.fim?" até "+fmtD(o.fim):" (sem data de fim)"}`;
+/* Datas editáveis nas tabelas de Férias/BM (k="a") e Oficina (k="o"). Só grava com "Guardar": ao escrever à mão, o campo passa por datas incompletas */
+function ausInp(m,k,a,c){const e=m.aed&&m.aed[k+a.id],v=e?e[c]:c==="fim"&&k==="a"?a.fim||a.ini:a[c]||"";return `<input type="date" id="aed_${k}_${esc(a.id)}_${c}" data-aed="${k}" data-aid="${esc(a.id)}" data-ac="${c}" value="${esc(v||"")}" aria-label="${c==="ini"?"De":"Até"}">`;}
+const ausBts=(k,id)=>`<span class="aus-g"><button class="btn sm pri" data-act="ppAedOk" data-a="${k}${esc(id)}">Guardar</button> <button class="btn sm ghost" data-act="ppAedNao" data-a="${k}${esc(id)}">Anular</button></span>`;
+document.addEventListener("input",e=>{const t=e.target,k=t.dataset&&t.dataset.aed;if(!k)return;const m=S.modal;if(!m||m.t!=="ppMot")return;const tr=t.closest("tr"),q=c=>(tr.querySelector(`[data-ac="${c}"]`)||{}).value||"";
+  (m.aed=m.aed||{})[k+t.dataset.aid]={ini:q("ini"),fim:q("fim")};tr.classList.add("mud");});
 function motAus(nome,dia){const m=motDoc(nome);return m?(m.ausencias||[]).find(a=>a.ini<=dia&&dia<=(a.fim||a.ini))||null:null;}
 function motoristaEm(nome,excl){const n=normNome(nome);if(!n)return[];return viaturasAll().filter(v=>v.id!==excl&&v.ativo!==false&&v.unidade!=="reboque"&&normNome(v.virtual?v.pm.mot:v.motorista)===n);}
 function distAlertas(emp){const out=[];const T=motTratores().filter(v=>!emp||v.empresa===emp);
@@ -3209,12 +3214,12 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
      <section class="form-sec"><header><span class="k">1</span><h3>Afetação à viatura</h3></header><div style="display:block">
       ${v.virtual?`<p class="muted">O motorista deste conjunto porta-máquinas muda-se no Auxílio ao planeamento de máquinas. Aqui pode marcar as Férias/BM dele.</p>`:ppTrocaHtml(m,v,cur)}</div></section>
      <section class="form-sec"><header><span class="k">2</span><h3>Férias / BM${nm?" · "+esc(nm):""}</h3></header><div style="display:block">
-      ${!nm?`<p class="muted">Escolha primeiro o motorista.</p>`:`${aus.length?`<div class="tw"><table class="aus-t"><thead><tr><th>Tipo</th><th>De</th><th>Até</th><th>Obs.</th><th></th></tr></thead><tbody>${aus.map(a=>`<tr class="${(a.fim||a.ini)<hoje?"muted":""}"><td>${chip(ausLab(a.tipo),a.tipo==="ferias"?"c-info":"c-bad")}</td><td class="num">${fmtD(a.ini)}</td><td class="num">${fmtD(a.fim||a.ini)}</td><td>${esc(a.obs||"")}</td><td class="r"><button class="btn sm ghost" data-act="ppAusDel" data-a="${esc(a.id)}">Remover</button></td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Sem férias ou BM marcadas.</p>`}
+      ${!nm?`<p class="muted">Escolha primeiro o motorista.</p>`:`${aus.length?`<div class="tw"><table class="aus-t"><thead><tr><th>Tipo</th><th>De</th><th>Até</th><th>Obs.</th><th></th></tr></thead><tbody>${aus.map(a=>`<tr class="${(a.fim||a.ini)<hoje?"muted":""}${m.aed&&m.aed["a"+a.id]?" mud":""}"><td>${chip(ausLab(a.tipo),a.tipo==="ferias"?"c-info":"c-bad")}</td><td>${ausInp(m,"a",a,"ini")}</td><td>${ausInp(m,"a",a,"fim")}</td><td>${esc(a.obs||"")}</td><td class="r">${ausBts("a",a.id)}<button class="btn sm ghost aus-n" data-act="ppAusDel" data-a="${esc(a.id)}">Remover</button></td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Sem férias ou BM marcadas.</p>`}
       <div class="grid g2" style="margin-top:8px">${fld("modal.f.tipo","Tipo",{type:"select",req:true,opts:AUS_TIPOS})}${fld("modal.f.obs","Observações",{ph:"Opcional"})}${fld("modal.f.ini","De",{type:"date",req:true})}${fld("modal.f.fim","Até",{type:"date",req:true})}</div>
       <button class="btn pri" data-act="ppAusAdd" style="margin-top:8px">Marcar ${esc(AUS_TIPOS.find(x=>x[0]===m.f.tipo)?.[1]||"ausência")}</button>`}</div></section>
      <section class="form-sec"><header><span class="k">3</span><h3>Oficina · ${esc(v.matricula||v.ident)}</h3></header><div style="display:block">
       ${(()=>{const ofs=(v.oficinas||[]).slice().sort((a,b)=>String(b.ini).localeCompare(String(a.ini)));
-       return `${ofs.length?`<div class="tw"><table class="aus-t"><thead><tr><th>De</th><th>Até</th><th>Obs.</th><th></th></tr></thead><tbody>${ofs.map(o=>`<tr class="${o.fim&&o.fim<hoje?"muted":""}"><td class="num">${fmtD(o.ini)}</td><td class="num">${o.fim?fmtD(o.fim):chip("Sem data de fim","c-warn")}</td><td>${esc(o.obs||"")}</td><td class="r">${!o.fim||o.fim>hoje?`<button class="btn sm" data-act="ppOfiFim" data-a="${esc(o.id)}">Saiu hoje</button> `:""}<button class="btn sm ghost" data-act="ppOfiDel" data-a="${esc(o.id)}">Remover</button></td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Sem oficina marcada.</p>`}
+       return `${ofs.length?`<div class="tw"><table class="aus-t"><thead><tr><th>De</th><th>Até</th><th>Obs.</th><th></th></tr></thead><tbody>${ofs.map(o=>`<tr class="${o.fim&&o.fim<hoje?"muted":""}${m.aed&&m.aed["o"+o.id]?" mud":""}"><td>${ausInp(m,"o",o,"ini")}</td><td>${ausInp(m,"o",o,"fim")}${o.fim?"":`<br>${chip("Sem data de fim","c-warn")}`}</td><td>${esc(o.obs||"")}</td><td class="r">${ausBts("o",o.id)}${!o.fim||o.fim>hoje?`<button class="btn sm aus-n" data-act="ppOfiFim" data-a="${esc(o.id)}">Saiu hoje</button> `:""}<button class="btn sm ghost aus-n" data-act="ppOfiDel" data-a="${esc(o.id)}">Remover</button></td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Sem oficina marcada.</p>`}
       <div class="grid g2" style="margin-top:8px">${fld("modal.f.oIni","Entra em oficina",{type:"date",req:true})}${fld("modal.f.oFim","Data de fim",{type:"date",hint:"Opcional. Sem data, fica indisponível até indicar a saída."})}${fld("modal.f.oObs","Observações",{ph:"Opcional (ex.: oficina, avaria)"})}</div>
       <button class="btn pri" data-act="ppOfiAdd" style="margin-top:8px">Enviar para oficina</button>`;})()}</div></section>
      ${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,`<button class="btn" data-act="close">Fechar</button>`);}
@@ -4031,6 +4036,17 @@ const A={
     try{await W(()=>ofiGrava(v,arr));v.oficinas=arr;toast(`${v.matricula||v.ident}: saída da oficina registada (${fmtD(h)}).`);render();}catch(e){console.error(e);m.err=errMsg(e);render();}},
   async ppOfiDel(id){const m=S.modal;if(!m||m.t!=="ppMot")return;const v=M.via[m.vid];if(!v)return;const arr=(v.oficinas||[]).filter(o=>o.id!==id);
     try{await W(()=>ofiGrava(v,arr));v.oficinas=arr;toast("Oficina removida.");render();}catch(e){console.error(e);m.err=errMsg(e);render();}},
+  ppAedNao(x){const m=S.modal;if(!m||!m.aed)return;delete m.aed[x];render();},
+  async ppAedOk(x){const m=S.modal,k=x[0],id=x.slice(1);if(!m||m.t!=="ppMot"||!m.aed)return;const e=m.aed[x];if(!e)return;
+    if(!e.ini||(k==="a"&&!e.fim))return toast(k==="a"?"Preencha as datas De e Até.":"Preencha a data De.","bad");
+    if([e.ini,e.fim].some(d=>d&&!/^20\d\d-/.test(d)))return toast("Confirme o ano das datas.","bad");
+    if(e.fim&&e.fim<e.ini)return toast("A data Até tem de ser igual ou posterior à data De.","bad");
+    try{if(k==="a"){const md=motDoc(m.f.mot);if(!md)return;
+        /* com datas próprias deixa de pertencer à marcação em grupo */
+        const aus=(md.ausencias||[]).map(a=>{if(a.id!==id)return a;const n={...a,ini:e.ini,fim:e.fim,alteradoEm:nowISO(),alteradoPor:S.me.id};if(a.ini!==e.ini||ausFim(a)!==e.fim)delete n.lote;return n;});
+        await W(()=>db.doc("motoristas/"+md.id).update({ausencias:aus,alteradoEm:nowISO(),alteradoPor:S.me.id}));md.ausencias=aus;toast(`${md.nome}: ausência alterada para ${fmtD(e.ini)} a ${fmtD(e.fim)}.`);}
+      else{const v=viaturasAll().find(y=>y.id===m.vid);if(!v)return;const arr=(v.oficinas||[]).map(o=>o.id===id?{...o,ini:e.ini,fim:e.fim||null}:o);await W(()=>ofiGrava(v,arr));v.oficinas=arr;toast(`${v.matricula||v.ident}: datas da oficina alteradas.`);}
+      delete m.aed[x];render();}catch(er){console.error(er);}},
   async ppAusDel(id){const m=S.modal;if(!m||m.t!=="ppMot")return;const md=motDoc(m.f.mot);if(!md)return;const aus=(md.ausencias||[]).filter(a=>a.id!==id);
     try{await W(()=>db.doc("motoristas/"+md.id).update({ausencias:aus,alteradoEm:nowISO(),alteradoPor:S.me.id}));md.ausencias=aus;toast("Ausência removida.");render();}catch(e){console.error(e);}},
   motEdit(id){const m=id?(S.d.motoristas||[]).find(x=>x.id===id):null;S.modal={t:"motEdit",mid:id||null,f:{nome:m?.nome||"",empresa:m?.empresa||S.dist?.emp||"PTSA",nFunc:m?.nFunc||"",contacto:m?.contacto||"",ativo:m?m.ativo!==false:true}};render();},
@@ -4525,7 +4541,7 @@ let _downScrim=null;document.addEventListener("pointerdown",e=>{_downScrim=e.tar
 document.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(!t)return;const fn=A[t.dataset.act];if(!fn)return;if(t.dataset.act==="closeBg"&&e.target!==t)return;if(t.tagName==="A"&&t.getAttribute("href")&&!["novo","goto","tab","novaObra"].includes(t.dataset.act))return;
   if(t.tagName!=="A")e.preventDefault();fn(t.dataset.a,t,e);if(t.dataset.act!=="menu"&&S.menu&&t.closest(".nav")){S.menu=false;render();}});
 document.addEventListener("keydown",e=>{const t=e.target;if(!(e.key==="h"||e.key==="H")||e.ctrlKey||e.metaKey||e.altKey||!t||!["date","datetime-local"].includes(t.type))return;e.preventDefault();
-  const v=t.type==="date"?todayKey():todayKey()+"T"+(String(t.value||"").slice(11,16)||fmtT(nowISO()));t.value=v;if(t.dataset&&t.dataset.b)setPath(t.dataset.b,v);t._pend=true;});
+  const v=t.type==="date"?todayKey():todayKey()+"T"+(String(t.value||"").slice(11,16)||fmtT(nowISO()));t.value=v;if(t.dataset&&t.dataset.aed){t.dispatchEvent(new Event("input",{bubbles:true}));return;}if(t.dataset&&t.dataset.b)setPath(t.dataset.b,v);t._pend=true;});
 document.addEventListener("input",e=>{const t=e.target;if(!t.dataset||!t.dataset.b||t.type==="checkbox"||t.tagName==="SELECT")return;setPath(t.dataset.b,t.value);
   if(t.dataset.b==="uq")userSearch();if(t.hasAttribute("data-r"))render();});
 let _dragPid=null;
