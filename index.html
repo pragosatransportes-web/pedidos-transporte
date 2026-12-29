@@ -1619,8 +1619,8 @@ function secLocais(F){const t=F.tipo,mq=t==="maquina";if(mq){if(F.destPend){F.lo
    ${rotaHtml(F)}</div></section>${mq?`<datalist id="dl_locais">${PS.locais.map(l=>`<option value="${esc(l.nome)}">`).join("")}</datalist>`:`<datalist id="dl_hist">${[...new Set(S.d.pedidos.flatMap(p=>[p.localCarga,p.localDescarga]).concat(S.d.obras.map(o=>o.nome)).map(x=>String(x||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt")).slice(0,800).map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`}`;}
 /* instruções que vieram da importação: ficam bloqueadas até carregar em "Editar" */
 function insImport(F){if(F._insOk||!String(F.instrucoes||"").trim())return false;if(F._ipd)return true;const p=F.id&&M.ped[F.id];return !!p&&!!(p.origemImport||(S.d.importacoes||[]).some(i=>(i.pedidos||[]).some(q=>q.id===p.id)));}
-function secObs(F){return `<section class="form-sec nv-obs"><header><span class="k">${F.tipo==="armazem"?8:NOVO_LAY.includes(F.tipo)?6:5}</span><h3>Instruções, observações e anexos</h3></header><div>
-  ${fld("form.instrucoes",F.tipo==="viatura"?"Instruções: descrição do serviço a fazer":"Instruções de carga e descarga",{type:"textarea",rows:2,cls:"nv-meio",req:F.tipo==="viatura",lock:insImport(F)?"insEditar":"",hint:F.tipo==="viatura"?"É a descrição que sai na folha do motorista.":"",ph:F.tipo==="cisterna"?"Ex.: Viaturas 30t | Pausa 12:00-13:00 | Encomenda 1455":F.tipo==="viatura"?"Ex.: transporte de terras da frente de escavação para o aterro":""})}${fld("form.restricoes","Observações",{type:"textarea",rows:2,cls:"nv-meio",hint:"Se preencher, sai na folha do motorista.",ph:"Sai na folha do motorista. Ex.: acesso por caminho de terra, limite de altura 4 m"})}
+function secObs(F){return `<section class="form-sec nv-obs"><header><span class="k">${F.tipo==="armazem"?8:NOVO_LAY.includes(F.tipo)?6:5}</span><h3>Observações, instruções e anexos</h3></header><div>
+  ${fld("form.restricoes","Observações",{type:"textarea",rows:2,cls:"nv-meio",hint:"Se preencher, sai na folha do motorista.",ph:"Sai na folha do motorista. Ex.: acesso por caminho de terra, limite de altura 4 m"})}${fld("form.instrucoes",F.tipo==="viatura"?"Instruções: descrição do serviço a fazer":"Instruções de carga e descarga",{type:"textarea",rows:2,cls:"nv-meio",req:F.tipo==="viatura",lock:insImport(F)?"insEditar":"",hint:F.tipo==="viatura"?"É a descrição que sai na folha do motorista.":"",ph:F.tipo==="cisterna"?"Ex.: Viaturas 30t | Pausa 12:00-13:00 | Encomenda 1455":F.tipo==="viatura"?"Ex.: transporte de terras da frente de escavação para o aterro":""})}
   <div class="fld full nv-anx"><span>Fotografias, documentos ou anexos</span>${anexosHtml(F.anexos,true,"form")}</div></div></section>`;}
 function maqPicker(F){if(!CAT().length)return `<div class="note warn full">A lista de equipamentos não carregou. Recarregue a página.</div>`;
   const q=(F.maqQ||"").trim().toLowerCase(),cl=F.maqClasse||"",sel=new Set(F.maquinas);
@@ -3677,7 +3677,7 @@ const A={
     try{for(const x of rows){const numero=await proximoNumero();const tt=nowISO();const ref=db.collection("pedidos").doc();
         const p={numero,tipo:"cisterna",criadoEm:tt,criadoPor:S.me.id,submetidoEm:tt,estado:"Por agendar",paraAprovacao:false,obraId:null,cliente:x.clienteId&&M.cli[x.clienteId]?M.cli[x.clienteId].nome:x.cliente,clienteId:x.clienteId||null,logisticaId:gestorAutoId({tipo:"cisterna",categoriaId:"cisternas"})||null,prioridade:"normal",categoriaId:"cisternas",equipamentoId:null,variante:"",
           carga:{descricao:x.produto,materialId:x.matId||null,c:null,l:null,a:null,peso:x.peso,volumes:null},nCargas:x.nCargas,horaCarga:x.horaCarga,janelaDescarga:x.janela,localCarga:x.localCarga,localDescarga:x.localDescarga,coordCarga:x.coordCarga||"",coordDescarga:x.coordDescarga||"",
-          pretendidaEm:fromInput(`${x.data}T${x.hora||"00:00"}`),pretendidaSemHora:!x.hora,instrucoes:x.obs,restricoes:"",anexos:[],recurso:{},importKey:x.key,origemImport:{ficheiro:I.nome,em:tt},
+          pretendidaEm:fromInput(`${x.data}T${x.hora||"00:00"}`),pretendidaSemHora:!x.hora,instrucoes:"",restricoes:x.obs,anexos:[],recurso:{},importKey:x.key,origemImport:{ficheiro:I.nome,em:tt},
           historico:[{em:tt,por:S.me.id,acao:"Criado",detalhe:`Importado de ${I.nome}`},{em:tt,por:S.me.id,acao:"Submetido (entra logo em pedidos)",detalhe:""}]};
         await ref.set(p);n++;}
       toast(`${n} pedido(s) de cisternas criados.`);S.impC=null;S.modal=null;render();}catch(e){console.error(e);toast(errMsg(e)+` (${n} criados antes do erro)`,"bad");if(btn)btn.disabled=false;}},
@@ -3831,7 +3831,7 @@ const ipdSoft=it=>[it.data||"",ipdObraK(it),it.tipo||normNome(it.tipoTxt),ipdMat
 const _pal=t=>normNome(t).split(/[^a-z0-9]+/).filter(w=>w.length>2&&!/^(de|da|do|das|dos|para|com|em|obra|material|materiais)$/.test(w));
 const _hm=d=>{const m=String(d||"").match(/T(\d{2}:\d{2})/);return m&&m[1]!=="00:00"?m[1]:"";};
 const _num=t=>(String(t||"").replace(",",".").match(/\d+(\.\d+)?/g)||[]);
-function pedTxt(p){return normNome(JSON.stringify([p.carga,p.materiais,p.cargas,p.maquinas,p.massas,p.descricao,p.obs,p.instrucoes]));}
+function pedTxt(p){return normNome(JSON.stringify([p.carga,p.materiais,p.cargas,p.maquinas,p.massas,p.descricao,p.obs,p.instrucoes,p.restricoes]));}
 const _locGen=t=>/^(a |na |em )?(obra|a obra|frente( de (trabalho|obra)s?)?|estaleiro|local( da obra)?|stock em obra|-)$/.test(normNome(t));
 function difLocal(a,b){if(_locGen(a)||_locGen(b))return false;const x=normNome(a),y=normNome(b);return !!(x&&y&&!x.includes(y)&&!y.includes(x)&&!_pal(a).some(w=>y.includes(w)));}
 function cmpPed(q,p){
@@ -3905,8 +3905,11 @@ function ipdForm(it){const t=it.tipo;const o=ipdObra(it);const F=novoForm();F.ob
     const en=(S.d.encarregados||[]).find(e=>[it.contacto,it.requisitante].some(n=>n&&normNome(e.nome)===normNome(n)));if(en)F.mEnc=en.nome;}
   const ins=[t==="viatura"?ms.map(m=>m.material).filter(Boolean).join("; "):"",it.viatura?`Viatura pedida: ${it.viatura}`:"",it.horaAte&&it.hora?`Até às ${it.hora}`:"",it.requisitante?`Requisitante: ${it.requisitante}`:"",it.contacto?`Contacto na receção: ${it.contacto}`:"",
 it.grupo?`Mesmo frete (${it.grupo}) que outras linhas da importação.`:"",
-    ...ms.map(m=>m.obs?(ms.length>1?`${m.material}: ${m.obs}`:m.obs):""),it.alterar?`Altera o pedido de: ${it.alterar}`:"",it.ref?`Origem do pedido: ${it.ref}`:""].filter(Boolean);
-  F.instrucoes=[...new Set(ins)].join("\n");F._ipd=it.id;if(!NOVO_LAY.includes(t))locAssumir(F);F._auto={c:F.localCarga,d:F.localDescarga};return F;}
+    it.alterar?`Altera o pedido de: ${it.alterar}`:"",it.ref?`Origem do pedido: ${it.ref}`:""].filter(Boolean);
+  F.instrucoes=[...new Set(ins)].join("\n");
+  /* coluna "Observações" do Excel → campo Observações (sai na folha do motorista); com vários materiais e textos diferentes, indica a qual pertence */
+  const obs=ms.filter(m=>String(m.obs||"").trim()),obsU=[...new Set(obs.map(m=>String(m.obs).trim()))];
+  F.restricoes=(obsU.length>1?[...new Set(obs.map(m=>[m.material,String(m.obs).trim()].filter(Boolean).join(": ")))]:obsU).join("\n");F._ipd=it.id;if(!NOVO_LAY.includes(t))locAssumir(F);F._auto={c:F.localCarga,d:F.localDescarga};return F;}
 
 /* células de uma linha importada (Data … E-mail de origem): na página Importar e no topo do pedido que se está a validar */
 const IPD_TH=`<th>Data</th><th>Obra/Cliente</th><th>Tipo</th><th>Percurso</th><th>Material e quantidade</th><th>E-mail de origem</th>`;
