@@ -1266,7 +1266,7 @@ document.querySelectorAll('.modeBtn').forEach(b=>b.onclick=()=>{
   if(b.dataset.m==='plan') renderReqTable();
 });
 /* Pedidos "Entregar máquina" por agendar, entregues pela página principal (planEnvia). Não há lista própria. */
-let PED={hoje:'',peds:[],ocup:{},folga:[],disp:{},pode:false}, PED_FORA=new Set(), PED_PT={}, MOV={};
+let PED={hoje:'',peds:[],ocup:{},folga:[],disp:{},ext:[],pode:false}, PED_FORA=new Set(), PED_PT={}, MOV={};
 function pai(f,...a){ try{ if(window.parent!==window&&typeof window.parent[f]==='function') return window.parent[f](...a); }catch(e){ console.warn(e); } alert('Abra o planeamento a partir da plataforma Pedidos de Transporte.'); }
 const escH=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 window.cpsaPedidos=function(d){
@@ -1292,15 +1292,40 @@ function periodosInd(id){ const D=(PED.disp[id]||{}).dias||{}, out=[]; Object.ke
 function indTxt(u){ const lim=dPlus(PED.hoje,119), h=u.i===PED.hoje; return u.r+(u.f===lim?(h?'':' desde '+fmtDate(u.i)):h?' até '+fmtDate(u.f):u.i===u.f?' a '+fmtDate(u.i):' de '+fmtDate(u.i)+' a '+fmtDate(u.f)); }
 function dispHTML(id){ const P=periodosInd(id), a=P[0]&&P[0].i===PED.hoje?P[0]:null, r=P.filter(x=>x!==a).slice(0,2);
   return (a?`<span class="pill p-dang">${escH(indTxt(a))}</span>`:'<span class="pill p-ok">Disponível</span>')+(r.length?` <span class="small muted">${escH(r.map(indTxt).join(' · '))}</span>`:''); }
+/* primeiro dia em que um dos nossos conjuntos pode fazer o transporte (conta ausências, oficina, feriados e serviço já marcado) */
+let SEMD=[];
+function primeiraData(ps,x,c){ const r=c.map(p=>{ const t=fazViagem(ps.map(q=>q.id),x.map(i=>({peso:i.peso,comp:i.comp})),ps.map(q=>q.orig),ps.map(q=>q.dest),ps.reduce((a,q)=>maxStr(a,q.disp),''),ps.reduce((a,q)=>minStr(a,q.ent),''));
+    planDays([t],p.id); return t._date&&!indisp(p.id,t._date)&&dCmp(t._date,dPlus(PED.hoje,119))<=0?{pm:p,dia:t._date,ent:(t.entregar||'').slice(0,10)}:null; }).filter(Boolean).sort((a,b)=>dCmp(a.dia,b.dia)||a.pm.cap-b.pm.cap);
+  return r[0]||null; }
+function semDispHTML({x,c,ps,parte,data},i){ const b='class="btn mini"', g='class="ghost btn mini"', dif=data&&data.ent&&dCmp(data.dia,data.ent)>0?Math.round((Date.parse(data.dia)-Date.parse(data.ent))/864e5):0;
+  return `<div class="warnbox"><div style="font-size:15px">${[...new Map(x.map(k=>[k.p.id,k.p])).values()].map(p=>`<a class="link" data-ver="${escH(p.id)}"><b>${escH(p.num)}</b></a>`).join(' + ')} · ${escH(x.map(k=>k.l).join(' + '))}</div>
+    <div class="small">Só cabe em ${c.map(p=>`<b>${escH(p.id)}</b> (${escH((periodosInd(p.id)[0]||{r:'indisponível'}).r)}${regressa(p.id)?', volta a '+fmtDate(regressa(p.id)):''})`).join(', ')}${data&&data.ent?' · entregar até '+fmtDate(data.ent):''}</div>
+    <div class="grid g2" style="margin-top:8px;gap:8px">
+      <div style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px"><b>1. Reagendar na nossa viatura</b>
+        ${data?`<div style="margin:4px 0 8px">${escH(data.pm.id)} disponível a <b>${fmtDate(data.dia)}</b>${dif?` <span class="pill p-dang">${dif} dia${dif===1?'':'s'} depois do prazo</span>`:data.ent?' <span class="pill p-ok">dentro do prazo</span>':''}</div>
+          ${parte?'<div class="small muted">O pedido não cabe todo numa viagem: divida-o para agendar esta máquina.</div>':PED.pode?`<button ${b} onclick="semReag(${i})">Reagendar para ${fmtDate(data.dia)}</button>`:''}`
+          :'<div class="small muted" style="margin-top:4px">Sem data de regresso prevista nos próximos 4 meses.</div>'}</div>
+      <div style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px"><b>2. Contactar transportador externo</b>
+        <div class="small" style="margin:4px 0 8px">${PED.ext.map(e=>`<b>${escH(e.nome)}</b>: ${escH(e.contacto||'sem contacto registado')}`).join(' · ')}</div>
+        <div class="flex" style="gap:6px;flex-wrap:wrap"><button ${g} onclick="semCopia(${i},this)">Copiar pedido de cotação</button>${PED.pode&&!parte?PED.ext.map((e,j)=>`<button ${g} onclick="semExt(${i},${j})">Atribuir à ${escH(e.nome)}</button>`).join(''):''}</div></div>
+    </div></div>`; }
+function semReag(i){ const o=SEMD[i]; if(o&&o.data) pai('planAgendar',o.ps.map(p=>p.id),o.data.pm.id,o.data.dia); }
+function semExt(i,j){ const o=SEMD[i],e=PED.ext[j]; if(o&&e) pai('planExterno',o.ps[0].id,e.nome,'Sem porta-máquinas próprio disponível: '+o.c.map(p=>p.id+' ('+(periodosInd(p.id)[0]||{r:'indisponível'}).r.toLowerCase()+')').join(', ')); }
+function semTexto({x}){ const ps=[...new Map(x.map(k=>[k.p.id,k.p])).values()], q=n=>String(+n.toFixed(2)).replace('.',',');
+  return ['Bom dia,','','Solicitamos cotação e disponibilidade para o seguinte transporte de máquinas:','',...ps.flatMap(p=>[...pedMaq(p).filter(e=>x.some(k=>k.p===p&&k.l===eqLabel(e))).map(e=>{const s=specOf(e);return `- ${eqLabel(e)}: ${q(s.peso/1000)} t; ${q(s.c)} × ${q(s.l)} × ${q(s.a)} m (C×L×A)${s.est?' (valores estimados)':''}`;}),
+    `  Carga: ${p.orig||'a indicar'}`,`  Descarga: ${p.dest||'a indicar'}`,...(p.disp?[`  Disponível desde: ${fmtPrazo(p.disp)}`]:[]),...(p.ent?[`  Entregar até: ${fmtPrazo(p.ent)}`]:[]),`  Ref.: ${p.num}`]),'','Obrigado,','Construções Pragosa, S.A.'].join('\n'); }
+async function semCopia(i,bt){ const t=semTexto(SEMD[i]); let ok=false; try{ await navigator.clipboard.writeText(t); ok=true; }catch(e){ const a=document.createElement('textarea'); a.value=t; document.body.appendChild(a); a.select(); try{ ok=document.execCommand('copy'); }catch(_){} a.remove(); }
+  bt.textContent=ok?'✓ Copiado':'Não foi possível copiar'; setTimeout(()=>{bt.textContent='Copiar pedido de cotação';},2500); }
 /* pedidos que só cabem em conjuntos parados: aviso no topo, visível antes de otimizar */
 function renderSemDisp(){ const G={}, out=[];
   PED.peds.filter(p=>pedOk(p)&&!PED_FORA.has(p.id)).forEach(p=>{const k=p.comb||p.id;(G[k]=G[k]||[]).push(p);});
   Object.values(G).forEach(ps=>{ const it=ps.flatMap(p=>pedMaq(p).map(e=>{const s=specOf(e);return {p,l:eqLabel(e),peso:s.peso,comp:s.c};})), disp=ps.reduce((a,p)=>maxStr(a,p.disp),'');
     const cabe=x=>{const w=x.reduce((a,i)=>a+i.peso,0),c=x.reduce((a,i)=>a+i.comp,0)+(x.length-1)*(ST.loadGap||0);return ST.pm.filter(p=>w<=p.cap&&c<=pmLen(p));};
-    (cabe(it).length?[it]:it.map(i=>[i])).forEach(x=>{const c=cabe(x); if(c.length&&!c.some(p=>temDia(p.id,disp,''))) out.push({x,c});}); });
+    (cabe(it).length?[it]:it.map(i=>[i])).forEach(x=>{const c=cabe(x); if(c.length&&!c.some(p=>temDia(p.id,disp,''))) out.push({x,c,ps,parte:x.length<it.length,data:primeiraData(ps,x,c)});}); });
+  SEMD=out;
   document.getElementById('semDispTopo').innerHTML=!PED.hoje||!out.length?'':`<div class="card" style="border:2px solid var(--dang);border-left-width:8px"><h2 style="margin:0 0 4px;color:var(--dang)">⚠ Sem porta-máquinas disponível: ${out.length} ${out.length===1?'transporte':'transportes'}</h2>
-    <p class="small muted">Recorra a terceiros, altere a disponibilidade ou conte com o regresso do conjunto.</p>
-    ${out.map(({x,c})=>`<div class="warnbox flex between" style="gap:10px;flex-wrap:wrap"><div style="font-size:15px">${[...new Map(x.map(i=>[i.p.id,i.p])).values()].map(p=>`<a class="link" data-ver="${escH(p.id)}"><b>${escH(p.num)}</b></a>`).join(' + ')} · ${escH(x.map(i=>i.l).join(' + '))}<br><span class="small">Só cabe em ${c.map(p=>`<b>${escH(p.id)}</b> (${escH((periodosInd(p.id)[0]||{r:'indisponível'}).r)}${regressa(p.id)?', volta a '+fmtDate(regressa(p.id)):''})`).join(', ')}</span></div><div class="flex" style="gap:6px">${c.map(p=>voltaBtn(p.id)).join('')}</div></div>`).join('')}</div>`; }
+    <p class="small muted">Reagende para quando a nossa viatura estiver disponível ou contacte um transportador externo.</p>
+    ${out.map((o,i)=>semDispHTML(o,i)).join('')}</div>`; }
 function renderDisp(){ renderSemDisp(); const n=pmsNoDia(PED.hoje).length;
   document.getElementById('dispFrota').innerHTML=!PED.hoje||!ST.pm.length?'':`<div class="card"><div class="flex between"><h2 style="margin:0">Porta-máquinas disponíveis hoje: ${n} de ${ST.pm.length}</h2></div>
     <p class="small muted">Só entram na otimização os que estão a trabalhar hoje. Para incluir um que regressa em breve, use “Contar a partir de”.</p>

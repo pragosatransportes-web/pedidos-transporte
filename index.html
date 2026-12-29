@@ -861,7 +861,7 @@ function planDados(){const pt=x=>x?{lat:x.lat,lon:x.lon}:null,hj=todayKey(),dt=(
   /* disp: dias em que cada conjunto não pode trabalhar (férias/BM do motorista, sem motorista, oficina, manutenção ou indisponível) */
   const disp={};viaturasAll().filter(v=>v.virtual).forEach(v=>{const o=disp[v.pm.id]={mot:vMot(v),dias:{}},d=v.disponibilidade||"disponivel",mt=vMot(v);
     for(let i=0,k=hj;i<120;i++,k=addDays(k,1)){const a=mt?motAus(mt,k):null,of=viaOfi(v,k),r=d!=="disponivel"?(d==="manutencao"?"Em manutenção":"Indisponível"):of?"Oficina":!mt?"Sem motorista":a?{ferias:"Férias",bm:"Baixa médica"}[a.tipo]||"Motorista ausente":"";if(r)o.dias[k]=r;}});
-  return {hoje:hj,peds,ocup,folga,disp,pode:!!can.log()};}
+  return {hoje:hj,peds,ocup,folga,disp,ext:PM_EXT.map(n=>({nome:n,contacto:extTr(n).contacto})),pode:!!can.log()};}
 function planEnvia(){try{const w=planFrame&&planFrame.contentWindow;if(!w||!w.cpsaPedidos||S.boot!=="ready"||!S.loaded.pedidos)return;const d=planDados(),j=JSON.stringify(d);if(j===_planJ)return;_planJ=j;w.cpsaPedidos(JSON.parse(j));}catch(e){console.warn(e);}}
 /* chamadas feitas pelo quadro */
 /* motivos que impedem usar a viatura (e o motorista indicado) nos dias pedidos: oficina, manutenção, indisponível, férias, baixa ou outra ausência */
@@ -875,6 +875,18 @@ function indispVia(v,mot,dias){const out=[];if(!v)return out;const q=v.virtual?`
 function agIndisp(P,F,ini,fim){if(F.origem!=="propria"||!F.viaturaId||!ini)return[];const r=P.recurso||{},mot=String(F.motorista||"").trim();
   if(PLAN.includes(P.estado)&&r.viaturaId===F.viaturaId&&(r.motorista||"")===mot&&P.previstoInicio===ini)return[];
   const v=viaturasAll().find(x=>x.id===F.viaturaId)||M.via[F.viaturaId],a0=Date.parse(ini);return indispVia(v,mot,diasEntre(a0,fim&&fim>ini?Date.parse(fim):a0+1));}
+/* transportadores externos sugeridos quando não há porta-máquinas próprio */
+const PM_EXT=["LASO","Morgadinha"];
+function extTr(nome){const q=normNome(nome),tem=t=>(" "+normNome(t.nome||"").replace(/[^a-z0-9]+/g," ")+" ").includes(" "+q+" ");
+  const l=S.d.transportadoras.find(t=>t.ativo!==false&&tem(t));if(l)return{nome,val:l.id,contacto:l.contacto||""};
+  const c=S.cl.st==="ok"&&S.cl.tr.find(t=>normNome(t.ativo||"Sim")!=="nao"&&tem(t));return{nome,val:c?"cl:"+c.id:"nv:"+nome,contacto:""};}
+async function extTrCria(nome){const e=extTr(nome);if(e.val.startsWith("cl:"))return clTrGarante(e.val.slice(3));if(!e.val.startsWith("nv:"))return e.val;
+  const ref=db.collection("transportadoras").doc(),d={nome,nif:"",contacto:"",obs:"Transporte de máquinas",ativo:true,equipamentos:M.eq["porta-maquinas"]?["porta-maquinas"]:[],criadoEm:nowISO(),criadoPor:S.me.id};
+  await W(()=>ref.set(d));const o={id:ref.id,...d};if(!S.d.transportadoras.some(t=>t.id===ref.id))S.d.transportadoras.push(o);M.tr[ref.id]=o;return ref.id;}
+function planExterno(id,nome,motivo){if(!can.log()){toast("Sem permissão para agendar.","bad");return;}doRender();const P=M.ped[id];if(!P||!PLAN_PEND.includes(P.estado)){toast("Este pedido já não está por agendar. A lista foi atualizada.","bad");_planJ="";planEnvia();return;}
+  A.agendar(id);const m=S.modal;if(!m||m.t!=="agendar"||m.id!==id)return;const f=m.f,hj=todayKey();
+  Object.assign(f,{origem:"externa",viaturaId:"",transportadoraId:extTr(nome).val,motivoExterno:motivo||"Sem porta-máquinas próprio disponível"});if(!f.equipamentoId&&M.eq["porta-maquinas"])f.equipamentoId="porta-maquinas";
+  if(!f.inicio||f.inicio.slice(0,10)<hj){const e=P.pretendidaEm?dayKey(P.pretendidaEm):"";f.inicio=(e>hj?e:hj)+"T07:00";f.fim="";f.chegada="";}render();}
 function planVerPedido(id){A.ped(id);}
 function planDispEdit(pm){if(!can.log()){toast("Sem permissão para alterar a disponibilidade.","bad");return;}S.f.ag.data=todayKey();A.ppMot("pm:"+pm);}
 function planNovo(nums){S.form=novoForm();A.setTipo("maquina");(nums||[]).forEach(n=>{if(!S.form.maquinas.includes(n))A.maqTog(n);});S.modal=null;location.hash="novo";render();}
@@ -3362,7 +3374,7 @@ function agendarBody(P,m){const F=m.f;P={...P,fds:!!F.fds};const P0=P,multi=pedM
   <section class="form-sec"><header><h3>Recursos</h3></header><div>${fld("modal.f.equipamentoId","Equipamento a utilizar",{type:"select",opts:[["","—"]].concat(eqs("",true).filter(e=>{const c=catOf(P)||(P.tipo==="maquina"?M.eq["porta-maquinas"]?.categoriaId:null);return !c||e.categoriaId===c||e.id===F.equipamentoId;}).map(e=>[e.id,`${M.cat[e.categoriaId]?.nome||""} · ${e.nome}`])),hint:P.variante?`Pedido: ${P.variante}`:""})}
    ${fld("modal.f.origem","Origem do transporte",{type:"select",req:true,opts:[["","Selecione"],["propria","Frota própria ou carro subcontratado"],["externa","Veículo externo"]]})}
    ${F.origem==="propria"?fld("modal.f.viaturaId","Viatura",{type:"select",opts:[["","Por indicar"]].concat(vias.map(v=>[v.id,vLab(v)]))}):""}
-   ${F.origem==="externa"?fld("modal.f.transportadoraId","Empresa transportadora",{type:"select",opts:[["","Por indicar"]].concat(trs.map(t=>[t.id,t.nome+((t.equipamentos||[]).includes(eqSel)?" ✓":"")]),clTrOpts(trs))})+fld("modal.f.matricula","Matrícula (se conhecida)")+fld("modal.f.motivoExterno","Motivo da contratação externa",{ph:"Ex.: frota própria ocupada"}):""}
+   ${F.origem==="externa"?fld("modal.f.transportadoraId","Empresa transportadora",{type:"select",opts:[["","Por indicar"]].concat(P.tipo==="maquina"?PM_EXT.map(extTr).filter(x=>x.val.startsWith("nv:")).map(x=>[x.val,x.nome]):[],trs.map(t=>[t.id,t.nome+((t.equipamentos||[]).includes(eqSel)?" ✓":"")]),clTrOpts(trs))})+fld("modal.f.matricula","Matrícula (se conhecida)")+fld("modal.f.motivoExterno","Motivo da contratação externa",{ph:"Ex.: frota própria ocupada"}):""}
    ${F.origem?fld("modal.f.motorista","Motorista ou operador",{list:"dl_mot"}):""}${F.origem?fld("modal.f.custoPrevisto","Custo previsto (€)",{type:"number",step:"0.01",min:0}):""}</div></section>
    ${F.origem==="externa"?clRotasHtml(P,F):""}
    ${P.tipo!=="maquina"&&F.origem!=="externa"?`<section class="form-sec"><header><h3>Ponto de partida e afetação da viatura</h3></header><div>${fld("modal.f.partida","Ponto de partida",{type:"select",req:true,opts:optPartida(),hint:F.viaturaId&&!F._partMan?"Ponto de partida por defeito desta viatura.":"Sede ou obra de onde sai a viatura."})}${(F.partida||"").startsWith("m:")||((F.partida||"").startsWith("o:")&&M.obra[F.partida.slice(2)]&&M.obra[F.partida.slice(2)].lat==null)?fld("modal.f.partidaCoord","Coordenadas do ponto de partida",{ph:"Ex.: 39.6181, -8.8377",hint:(F.partida||"").startsWith("o:")?"Esta obra ainda não tem coordenadas: indique-as aqui para calcular a rota (ou acrescente-as na ficha da obra).":""}):""}
@@ -3734,6 +3746,7 @@ const A={
     if(pedDiaria(P)){const x=paInt(P),d=S.f.ag.data;pedDiaSet(P,S.modal.f,/^#?preplan/.test(location.hash)&&d>=x.i&&d<=x.e&&!pedNoite(P)?d:pedNoite(P)?x.i:paIni(P));S.modal.f.fds=!!P.fds;}render();},
   async doAgendar(){const m=S.modal,P=M.ped[m.id],f=m.f;if(!f.inicio){m.err="Indique a data e hora previstas de início.";return faltaRender();}if(!f.origem){m.err="Indique se é frota própria ou veículo externo.";return faltaRender();}
     const ini=fromInput(f.inicio),fimServ=fromInput(f.fim),fim=m._fimTot||fimServ;if(fim&&fim<=ini){m.err="Corrigir as datas: o fim previsto tem de ser posterior ao início.";return faltaRender();}if(P.tipo==="viatura"&&f.chegada&&fimServ&&fimServ<fromInput(f.chegada)){m.err="Corrigir as datas: o fim do trabalho em obra tem de ser posterior à chegada prevista.";return faltaRender();}
+    if(f.origem==="externa"&&String(f.transportadoraId||"").startsWith("nv:")){try{f.transportadoraId=await extTrCria(f.transportadoraId.slice(3));}catch(e){console.error(e);m.err="Não foi possível registar a transportadora: "+errMsg(e);return render();}}
     if(f.origem==="externa"&&String(f.transportadoraId||"").startsWith("cl:")){try{f.transportadoraId=await clTrGarante(f.transportadoraId.slice(3),f.clLinha);}catch(e){console.error(e);m.err="Não foi possível registar a transportadora: "+errMsg(e);return render();}}
     {const b=agIndisp(P,f,ini,fim);if(b.length){m.err=`Viatura indisponível: ${b.join("; ")}. Escolha outra viatura, outro motorista ou outro dia.`;return render();}}
     const via=f.origem==="propria"?M.via[f.viaturaId]:null;
