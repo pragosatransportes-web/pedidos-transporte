@@ -160,7 +160,9 @@
 
   <div class="flex between" style="margin:6px 2px 14px">
     <div class="flex">
-      <label style="margin:0 8px 0 0">Modo:</label>
+      <label style="margin:0 8px 0 0" for="simData">Dia do transporte:</label>
+      <input type="date" id="simData" style="width:auto">
+      <label style="margin:0 8px 0 8px">Modo:</label>
       <select id="simMode" style="width:auto">
         <option value="opt">Combinação otimizada (mín. de viagens)</option>
         <option value="split">Uma viagem por equipamento</option>
@@ -177,6 +179,7 @@
   </div><!-- /simQuick -->
 
   <div id="simPlan">
+    <div id="dispFrota"></div>
     <div class="card">
       <div class="flex between">
         <h2 style="margin:0">Pedidos de máquinas por agendar</h2>
@@ -951,8 +954,9 @@ function renderLoad(){
   if(!SEL.length){box.innerHTML='<p class="muted">Selecione equipamentos para calcular peso e dimensões.</p>';return;}
   const L=combinedLoad(SEL);
   const altTotal = ST.deckH + L.alt;
-  const bestDeck=Math.max(...ST.pm.map(p=>pmLen(p)));
-  const bestCap=Math.max(...ST.pm.map(p=>p.cap));
+  const liv=pmsNoDia(dataRapida()), base=liv.length?liv:ST.pm;
+  const bestDeck=Math.max(...base.map(p=>pmLen(p)));
+  const bestCap=Math.max(...base.map(p=>p.cap));
   const overL=L.reqComp>bestDeck, overW=L.peso>bestCap;
   const compLabel = L.n>1?'Comp. necessário':'Comp. máquina';
   box.innerHTML=`
@@ -1036,7 +1040,8 @@ function rankPM(L){
     const deck = pmLen(pm);                          // comprimento de carga utilizável (total)
     const fitsW = L.peso<=pm.cap;                   // cabe em PESO
     const fitsL = need<=deck;                        // cabe em COMPRIMENTO de carga
-    const fits = fitsW && fitsL;                     // só "cobre" se cumprir AMBOS
+    const ind = indisp(pm.id,dataRapida());          // férias, baixa, oficina… no dia do transporte
+    const fits = fitsW && fitsL && !ind;             // só serve se cumprir AMBOS e estiver disponível
     const margin = (pm.cap-L.peso)/pm.cap;
     const marginL = (deck-need)/deck;
     const hist = pmHistScore[pm.id]||0;
@@ -1054,9 +1059,10 @@ function rankPM(L){
     conf=Math.max(1,Math.min(99,Math.round(conf)));
     const excluded = pref ? !pref.allow.includes(pm.id) : false;
     const why=[];
+    if(ind) why.push('indisponível: '+ind.toLowerCase());
     if(!fitsW) why.push(`peso ${(L.peso/1000).toFixed(1)}t > cap. ${(pm.cap/1000).toFixed(1)}t`);
     if(!fitsL) why.push(`comprimento ${need.toFixed(1)}m > comp. carga ${deck.toFixed(1)}m`);
-    return {pm,fits,fitsW,fitsL,margin,marginL,need,deck,hist,conf,pilot:pilotCar(L,pm),pb:L.peso+pm.tara,excluded,why};
+    return {pm,ind,fits,fitsW,fitsL,margin,marginL,need,deck,hist,conf,pilot:pilotCar(L,pm),pb:L.peso+pm.tara,excluded,why};
   }).sort((a,b)=> (a.excluded-b.excluded) || (b.fits-a.fits) || (b.conf-a.conf) || (a.margin-b.margin));
   return {list, totalHistMatch:Object.values(pmHistScore).reduce((a,b)=>a+b,0), pref, selClasses};
 }
@@ -1065,7 +1071,8 @@ function levelPillHTML(level){
 }
 function runEngine(){
   if(!SEL.length){document.getElementById('results').innerHTML='<div class="card warnbox">Selecione pelo menos um equipamento.</div>';return;}
-  const mode=document.getElementById('simMode').value;
+  const mode=document.getElementById('simMode').value, dq=dataRapida(), livres=pmsNoDia(dq);
+  if(!livres.length){LAST_RESULT=null;document.getElementById('results').innerHTML=`<div class="card warnbox"><b>Nenhum porta-máquinas disponível em ${fmtDate(dq)}.</b><br>${ST.pm.map(p=>`${escH(p.id)}: ${escH(indisp(p.id,dq))}`).join(' · ')}</div>`;return;}
   if(mode==='opt' && SEL.length>1){ return runOptimized(); }
   if(mode==='split' && SEL.length>1){ return runSplit(); }
   const L=combinedLoad(SEL);
@@ -1100,20 +1107,21 @@ function runEngine(){
     <div class="small muted" style="margin-top:10px">Baseado em <b>${best.hist}</b> frete(s) histórico(s) com equipamentos da mesma classe${totalHistMatch?` (${totalHistMatch} no total)`:''}.</div>`;
     if(cls.reasons.length) html+=`<div class="warnbox">Excedências: ${cls.reasons.join(' · ')}. Requer licença/autorização IMT.</div>`;
   }else{
-    const bestDeck=Math.max(...ST.pm.map(p=>pmLen(p)));
-    const bestCap=Math.max(...ST.pm.map(p=>p.cap));
+    const bestDeck=Math.max(...livres.map(p=>pmLen(p)));
+    const bestCap=Math.max(...livres.map(p=>p.cap));
     const overL=L.reqComp>bestDeck, overW=L.peso>bestCap;
     let motivos=[];
-    if(overL) motivos.push(`o <b>comprimento necessário ${L.reqComp.toFixed(1)} m</b> (${L.n} máquina${L.n>1?'s':''}${L.n>1?` + ${(L.n-1)} folga(s) de ${ST.loadGap} m`:''}) excede o maior comprimento de carga disponível (<b>${bestDeck.toFixed(1)} m</b>, ${ST.pm.find(p=>pmLen(p)===bestDeck)?.id||'—'})`);
+    if(overL) motivos.push(`o <b>comprimento necessário ${L.reqComp.toFixed(1)} m</b> (${L.n} máquina${L.n>1?'s':''}${L.n>1?` + ${(L.n-1)} folga(s) de ${ST.loadGap} m`:''}) excede o maior comprimento de carga disponível (<b>${bestDeck.toFixed(1)} m</b>, ${livres.find(p=>pmLen(p)===bestDeck)?.id||'—'})`);
     if(overW) motivos.push(`o <b>peso ${(L.peso/1000).toFixed(1)} t</b> excede a maior capacidade útil (<b>${(bestCap/1000).toFixed(1)} t</b>)`);
-    if(!motivos.length) motivos.push('nenhum conjunto reúne peso <b>e</b> comprimento em simultâneo para esta combinação');
+    if(!motivos.length) motivos.push('nenhum conjunto disponível reúne peso <b>e</b> comprimento em simultâneo para esta combinação');
+    ranked.filter(r=>r.ind&&r.fitsW&&r.fitsL).forEach(r=>motivos.push(`o <b>${escH(r.pm.id)}</b> levava a carga, mas está indisponível nesse dia (${escH(r.ind.toLowerCase())})`));
     html+=`<div class="warnbox" style="font-size:15px">
       <b>🚫 Não é possível transportar est${L.n>1?'es':'e'} ${L.n} equipamento${L.n>1?'s':''} num só porta-máquinas / numa só viagem.</b><br>
       Motivo: ${motivos.join(' e ')}.<br><br>
       ➡ Alternativas: use o modo <b>«Combinação otimizada»</b> (divide no mínimo de viagens), <b>«Uma viagem por equipamento»</b>, ou reveja a seleção. Ajuste a folga entre máquinas em <b>Parâmetros</b> se necessário.
     </div>`;
   }
-  if(best.fits){LAST_RESULT={viagens:[{pm:best.pm.id,eqNums:[...SEL],orig:rotaVal('origem'),dest:rotaVal('destino'),data:new Date().toISOString().slice(0,10),mot:best.pm.mot}]};html+=saveBtnHTML();}else{LAST_RESULT=null;}
+  if(best.fits){LAST_RESULT={viagens:[{pm:best.pm.id,eqNums:[...SEL],orig:rotaVal('origem'),dest:rotaVal('destino'),data:dataRapida(),mot:best.pm.mot}]};html+=saveBtnHTML();}else{LAST_RESULT=null;}
   html+=`</div>`;
 
   // alternatives
@@ -1135,7 +1143,7 @@ function runEngine(){
     <p class="small muted">Marque um <b>ou mais</b> porta-máquinas que aceita para esta combinação (${rk.selClasses.join(', ')||'—'}). Os que <b>não</b> marcar deixam de ser sugeridos no futuro para esta conjugação.</p>
     <div class="flex" style="gap:12px;flex-wrap:wrap;margin:8px 0 12px">`;
   ranked.forEach(r=>{
-    const checked = prefApplied ? prefApplied.allow.includes(r.pm.id) : r.fits;
+    const checked = prefApplied ? prefApplied.allow.includes(r.pm.id) : r.fitsW&&r.fitsL;
     html+=`<label class="msel-row ${checked?'on':''}"><input type="checkbox" class="prefPM" value="${r.pm.id}" ${checked?'checked':''}> <span><b>${r.pm.id}</b> · ${r.pm.trator}+${r.pm.pm}${r.fits?'':' <span class="muted small">(não cobre)</span>'}</span></label>`;
   });
   html+=`</div>
@@ -1154,7 +1162,7 @@ function runEngine(){
 }
 function runSplit(){
   let rowsHtml='', pmUse={}, anyExcede=false, worst='normal', vg=[];
-  const origV=rotaVal('origem'), destV=rotaVal('destino'), hoje=new Date().toISOString().slice(0,10);
+  const origV=rotaVal('origem'), destV=rotaVal('destino'), hoje=dataRapida();
   const order={normal:0,especial:1,excecional:2};
   SEL.forEach(n=>{
     const e=byNum(n); const L=combinedLoad([n]); const best=rankPM(L).list[0]; const cls=classify(L);
@@ -1165,7 +1173,7 @@ function runSplit(){
     rowsHtml+=`<tr><td><b>${eqLabel(e)}</b><br><span class="muted small">${e.classe}</span></td>
       <td><b>${best.pm.trator} + ${best.pm.pm}</b><br><span class="muted small">${best.pm.id}</span></td>
       <td>${(L.peso/1000).toFixed(1)} t</td>
-      <td>${best.fits?(best.margin*100).toFixed(0)+'%':'<span class="pill p-dang">excede</span>'}</td>
+      <td>${best.fits?(best.margin*100).toFixed(0)+'%':'<span class="pill p-dang">'+(best.ind?'indisponível':'excede')+'</span>'}</td>
       <td><b>${best.conf}%</b></td>
       <td>${levelPillHTML(cls.level)}</td>
       <td>${best.pilot.n>0?'🚨 '+best.pilot.n+'×':'❌'}</td></tr>`;
@@ -1179,7 +1187,7 @@ function runSplit(){
       <div class="kpi"><div class="l">Conjuntos usados</div><div class="n" style="font-size:18px">${Object.entries(pmUse).map(([k,v])=>k+' ×'+v).join(' · ')}</div></div>
       <div class="kpi"><div class="l">Peso total movido</div><div class="n" style="font-size:20px">${(Ltot.peso/1000).toFixed(1)} t</div></div>
     </div>
-    ${anyExcede?'<div class="warnbox">Uma ou mais máquinas excedem a capacidade de qualquer conjunto isolado — reveja o peso ou considere transporte por terceiros.</div>':''}
+    ${anyExcede?'<div class="warnbox">Uma ou mais máquinas não cabem em nenhum conjunto disponível neste dia — reveja o peso ou considere transporte por terceiros.</div>':''}
     ${worst!=='normal'?'<div class="warnbox">Existem viagens em transporte especial/excecional — requer licença/autorização IMT.</div>':''}
     <div class="note">Modo realista: cada máquina viaja no seu porta-máquinas. Para simular tudo empilhado num só, mude para «Carga única».</div>
     ${saveBtnHTML()}
@@ -1189,7 +1197,7 @@ function runSplit(){
 }
 function runOptimized(){
   const items=SEL.map(n=>{const e=byNum(n);const s=specOf(e);return{e,num:n,label:eqLabel(e),peso:s.peso,comp:s.c};}).sort((a,b)=>b.peso-a.peso);
-  const MAXCAP=Math.max(...ST.pm.map(p=>p.cap)), MAXDECK=Math.max(...ST.pm.map(p=>pmLen(p)));
+  const livres=pmsNoDia(dataRapida());
   const gap=ST.loadGap||0;
   // bin-packing: first-fit decreasing → mínimo de viagens.
   // t.sumc = soma pura dos comprimentos; t.comp = comprimento REAL necessário no estrado
@@ -1201,10 +1209,10 @@ function runOptimized(){
       const w=t.peso+m.peso;
       const sumc=t.sumc+m.comp;
       const need=sumc+Math.max(0,t.items.length)*gap; // já tem t.items.length máq. → +1 folga ao juntar
-      if(w<=MAXCAP&&need<=MAXDECK){t.items.push(m);t.peso=w;t.sumc=sumc;t.comp=need;placed=true;break;}}
+      if(pickPMfor(w,need,livres)){t.items.push(m);t.peso=w;t.sumc=sumc;t.comp=need;placed=true;break;}}
     if(!placed)trips.push({items:[m],peso:m.peso,sumc:m.comp,comp:m.comp});
   });
-  trips.forEach(t=>{t.pm=pickPMfor(t.peso,t.comp);t.excede=!t.pm;
+  trips.forEach(t=>{t.pm=pickPMfor(t.peso,t.comp,livres);t.excede=!t.pm;
     const L=combinedLoad(t.items.map(i=>i.num));t.legal=classify(L);t.pilot=pilotCar(L,t.pm||ST.pm[0]);});
   const totalPeso=items.reduce((a,m)=>a+m.peso,0);
   const pmUse={}; trips.forEach(t=>{if(t.pm)pmUse[t.pm.id]=(pmUse[t.pm.id]||0)+1;});
@@ -1232,15 +1240,17 @@ function runOptimized(){
       <div class="kpi"><div class="l">Conjuntos usados</div><div class="n" style="font-size:16px">${Object.entries(pmUse).map(([k,v])=>k+' ×'+v).join(' · ')||'—'}</div></div>
       <div class="kpi"><div class="l">Vs. uma viagem por máquina</div><div class="n" style="font-size:16px">${items.length} → ${trips.length} viagens</div></div>
     </div>
-    ${trips.some(t=>t.excede)?'<div class="warnbox">Há máquina(s) que excedem qualquer conjunto isolado — transporte por terceiros ou solução dedicada.</div>':''}
+    ${trips.some(t=>t.excede)?'<div class="warnbox">Há máquina(s) que não cabem em nenhum conjunto disponível neste dia — transporte por terceiros ou solução dedicada.</div>':''}
     <div class="note">Junta as máquinas no mínimo de viagens respeitando <b>peso ≤ capacidade</b> e <b>comprimento real ≤ estrado</b> (soma dos comprimentos + folga de ${ST.loadGap} m entre cada máquina), atribuindo a cada viagem o conjunto mais adequado. Ajusta o «Estrado útil» dos conjuntos e a «Folga entre máquinas» em Parâmetros para maior rigor.</div>
     ${saveBtnHTML()}
   </div>`;
-  LAST_RESULT={viagens:trips.map(t=>({pm:t.pm?t.pm.id:'',eqNums:t.items.map(i=>i.num),orig:rotaVal('origem'),dest:rotaVal('destino'),data:new Date().toISOString().slice(0,10),mot:t.pm?t.pm.mot:''}))};
+  LAST_RESULT={viagens:trips.map(t=>({pm:t.pm?t.pm.id:'',eqNums:t.items.map(i=>i.num),orig:rotaVal('origem'),dest:rotaVal('destino'),data:dataRapida(),mot:t.pm?t.pm.mot:''}))};
   document.getElementById('results').innerHTML=html;
 }
 function goEditSpec(n){document.querySelector('[data-tab="cat"]').click();showSub('lista');setTimeout(()=>{document.getElementById('catSearch').value=n;renderCat();},50);}
 document.getElementById('btnRun').onclick=runEngine;
+document.getElementById('simData').value=hojeLocal();
+document.getElementById('simData').onchange=()=>{renderLoad();if(SEL.length&&document.getElementById('results').innerHTML)runEngine();};
 document.getElementById('btnToPedidos').onclick=()=>{
   if(!SEL.length){alert('Selecione equipamentos primeiro.');return;}
   pai('planNovo',[...SEL]);
@@ -1255,14 +1265,30 @@ document.querySelectorAll('.modeBtn').forEach(b=>b.onclick=()=>{
   if(b.dataset.m==='plan') renderReqTable();
 });
 /* Pedidos "Entregar máquina" por agendar, entregues pela página principal (planEnvia). Não há lista própria. */
-let PED={hoje:'',peds:[],ocup:{},folga:[],pode:false}, PED_FORA=new Set(), PED_PT={}, MOV={};
+let PED={hoje:'',peds:[],ocup:{},folga:[],disp:{},pode:false}, PED_FORA=new Set(), PED_PT={}, MOV={};
 function pai(f,...a){ try{ if(window.parent!==window&&typeof window.parent[f]==='function') return window.parent[f](...a); }catch(e){ console.warn(e); } alert('Abra o planeamento a partir da plataforma Pedidos de Transporte.'); }
 const escH=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 window.cpsaPedidos=function(d){
   PED=d; PED_PT={};
   d.peds.forEach(p=>{ [[p.orig,p.o],[p.dest,p.d]].forEach(([n,c])=>{ const k=normLoc(n); if(k&&c&&!PED_PT[k]) PED_PT[k]={lat:c.lat,lon:c.lon,nome:n}; }); });
-  renderReqTable(); if(PLAN) planRoutes();
+  renderReqTable(); renderDisp(); renderLoad(); if(PLAN) planRoutes();
 };
+/* disponibilidade dos conjuntos: motivo por dia, vindo da Frota própria (férias, baixa médica, oficina, manutenção, sem motorista) */
+const indisp=(id,d)=>((PED.disp[id]||{}).dias||{})[d]||'';
+const dataRapida=()=>{const e=document.getElementById('simData');return (e&&e.value)||PED.hoje||hojeLocal();};
+const pmsNoDia=d=>ST.pm.filter(p=>!indisp(p.id,d));
+/* conjuntos com pelo menos um dia útil livre entre as duas datas; sem data de fim, nos próximos 120 dias */
+function temDia(id,de,ate){ const h=PED.hoje||hojeLocal(); let d=dCmp(de||'',h)>0?de.slice(0,10):h; const f=ate?(dCmp(ate,d)<0?d:ate.slice(0,10)):dPlus(h,119), folga=new Set(PED.folga);
+  for(let g=0;g<400&&dCmp(d,f)<=0;g++,d=dPlus(d,1)) if(!indisp(id,d)&&(!folga.has(d)||d===(ate||'').slice(0,10))) return true; return false; }
+function pmsPara(disp,ent){ const a=ST.pm.filter(p=>temDia(p.id,disp,ent)); if(a.length)return a; const b=ST.pm.filter(p=>temDia(p.id,disp,'')); return b.length?b:ST.pm; }
+function periodosInd(id){ const D=(PED.disp[id]||{}).dias||{}, out=[]; Object.keys(D).sort().forEach(d=>{const u=out[out.length-1]; if(u&&u.r===D[d]&&dPlus(u.f,1)===d)u.f=d; else out.push({r:D[d],i:d,f:d});}); return out; }
+function indTxt(u){ const lim=dPlus(PED.hoje,119), h=u.i===PED.hoje; return u.r+(u.f===lim?(h?'':' desde '+fmtDate(u.i)):h?' até '+fmtDate(u.f):u.i===u.f?' a '+fmtDate(u.i):' de '+fmtDate(u.i)+' a '+fmtDate(u.f)); }
+function dispHTML(id){ const P=periodosInd(id), a=P[0]&&P[0].i===PED.hoje?P[0]:null, r=P.filter(x=>x!==a).slice(0,2);
+  return (a?`<span class="pill p-dang">${escH(indTxt(a))}</span>`:'<span class="pill p-ok">Disponível</span>')+(r.length?` <span class="small muted">${escH(r.map(indTxt).join(' · '))}</span>`:''); }
+function renderDisp(){ const n=pmsNoDia(PED.hoje).length;
+  document.getElementById('dispFrota').innerHTML=!PED.hoje||!ST.pm.length?'':`<div class="card"><div class="flex between"><h2 style="margin:0">Porta-máquinas disponíveis hoje: ${n} de ${ST.pm.length}</h2></div>
+    <p class="small muted">Só os disponíveis entram na otimização, dia a dia. Férias, baixas e oficina são as marcadas na plataforma.</p>
+    <div class="grid g2">${ST.pm.map(p=>`<div class="flex between" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div><b>${escH(p.id)}</b> <span class="small muted">${escH(p.trator)} · ${escH(p.mot||'sem motorista')}</span><br>${dispHTML(p.id)}</div>${PED.pode?`<button class="ghost btn mini" onclick="pai('planDispEdit','${escH(p.id)}')">Alterar</button>`:''}</div>`).join('')}</div></div>`; }
 const pedMaq=p=>p.nums.map(n=>byNum(n)).filter(Boolean);
 const pedOk=p=>pedMaq(p).length>0&&!p.semDest&&p.dest;
 const pedAntigos=()=>ST.req.filter(r=>r.num&&r.src!=='pedido');
@@ -1490,15 +1516,17 @@ function planDays(list,pmId){
     const floor=dCmp(earliest,today)>0?earliest:today;
     if(curDate===null){ curDate=floor; dayIdx=1; st=null; }
     else if(dCmp(floor,curDate)>0){ curDate=floor; dayIdx++; st=null; }
-    // sábados, domingos e feriados só se o prazo for nesse dia
-    const salta=()=>{ let g=0; while(folga.has(curDate)&&(t.entregar||'').slice(0,10)!==curDate&&g++<30){ curDate=dPlus(curDate,1); if(st){dayIdx++;st=null;} } };
+    // sábados, domingos e feriados só se o prazo for nesse dia; dias em que o conjunto não está disponível, nunca
+    const salta=()=>{ let g=0; while(((folga.has(curDate)&&(t.entregar||'').slice(0,10)!==curDate)||indisp(pmId,curDate))&&g++<130){ curDate=dPlus(curDate,1); if(st){dayIdx++;st=null;} } };
     salta();
     if(cyc.driveH!=null){
       const q={...base,dIda:Math.round(t.km/v*60),dVolta:Math.round((cyc.round-t.km)/v*60)};
       const hasRest=x=>x.ev.some(e=>e.type==='repouso');
       let r,g=0;
       for(;;){ const ini=st?from(st):doDia(curDate); r=Taco.simulate({...q,...(ini||from(null))});
-        if(!ini||!hasRest(r)||g++>60) break;
+        // viagem de vários dias: o conjunto tem de estar disponível em todos
+        const nr=r.ev.filter(e=>e.type==='repouso').length; let livre=true; for(let i=1;i<=nr;i++) if(indisp(pmId,dPlus(curDate,i))) livre=false;
+        if((livre&&(!ini||!hasRest(r)))||g++>130) break;
         curDate=dPlus(curDate,1); if(st)dayIdx++; st=null; salta(); }
       t._ocup=!st&&!!oc[curDate];
       const rests=r.ev.filter(e=>e.type==='repouso').length;
@@ -1514,7 +1542,7 @@ function minStr(a,b){return !a?b:(!b?a:(a<b?a:b));}
 function maxStr(a,b){return !a?b:(!b?a:(a>b?a:b));}
 /* comprimento de carga utilizável do conjunto = total de carga (estrado + pescoço + balanço); recua ao estrado se não definido */
 function pmLen(p){ return p.compTot!=null?p.compTot:(p.deck!=null?p.deck:99); }
-function pickPMfor(peso,comp){const c=[...ST.pm].sort((a,b)=>a.cap-b.cap);for(const p of c){if(peso<=p.cap&&comp<=pmLen(p))return p;}return null;}
+function pickPMfor(peso,comp,pms){const c=[...(pms||ST.pm)].sort((a,b)=>a.cap-b.cap);for(const p of c){if(peso<=p.cap&&comp<=pmLen(p))return p;}return null;}
 function tripLabel(t){return t.items.map(i=>i.label).join(' + ');}
 
 const mesmoLoc=(a,b)=>{ if(normLoc(a)===normLoc(b))return true; const k=kmBetween(a,b); return k!=null&&k<1; };
@@ -1538,9 +1566,9 @@ function fazViagem(ids,items,O,D,disp,entregar){
 function tentaJuntar(a,b){
   if(a.partido||b.partido) return null;
   const n=a.items.length+b.items.length, comp=a.comp+b.comp+(ST.loadGap||0);
-  if(!pickPMfor(a.peso+b.peso,comp)) return null;
   const disp=maxStr(a.disp,b.disp), ent=minStr(a.entregar,b.entregar);
   if(disp&&ent&&dCmp(disp,ent)>0) return null;
+  if(!pickPMfor(a.peso+b.peso,comp,pmsPara(disp,ent))) return null;
   const O=locUn([...a.O,...b.O]), D=locUn([...a.D,...b.D]); if(O.length>3||D.length>3) return null;
   const igual=O.length===1&&D.length===1;
   const perto=l=>l.every(x=>l.every(y=>{const k=kmBetween(x,y);return k!=null&&k<=ST.chainKm;}));
@@ -1562,9 +1590,10 @@ function planRoutes(){
     const items=ps.flatMap(p=>pedMaq(p).map(e=>{const s=specOf(e);return {num:e.num,label:eqLabel(e),classe:e.classe,peso:s.peso,comp:s.c,ped:p.num,pid:p.id};}));
     const cria=it=>fazViagem(ps.map(p=>p.id),it,ps.map(p=>p.orig),ps.map(p=>p.dest),ps.reduce((a,p)=>maxStr(a,p.disp),''),ps.reduce((a,p)=>minStr(a,p.ent),''));
     const t=cria(items);
-    if(pickPMfor(t.peso,t.comp)||items.length===1){trips.push(t);return;}
+    const pms=pmsPara(t.disp,t.entregar);
+    if(pickPMfor(t.peso,t.comp,pms)||items.length===1){trips.push(t);return;}
     // não cabe num só conjunto: mostra em quantas viagens teria de ser dividido
-    const bins=[]; [...items].sort((a,b)=>b.peso-a.peso).forEach(m=>{const b=bins.find(b=>{const x=[...b,m];return pickPMfor(x.reduce((a,i)=>a+i.peso,0),x.reduce((a,i)=>a+i.comp,0)+(x.length-1)*(ST.loadGap||0));});b?b.push(m):bins.push([m]);});
+    const bins=[]; [...items].sort((a,b)=>b.peso-a.peso).forEach(m=>{const b=bins.find(b=>{const x=[...b,m];return pickPMfor(x.reduce((a,i)=>a+i.peso,0),x.reduce((a,i)=>a+i.comp,0)+(x.length-1)*(ST.loadGap||0),pms);});b?b.push(m):bins.push([m]);});
     bins.forEach((b,i)=>{const x=cria(b);x.partido=`${i+1}/${bins.length}`;trips.push(x);});
   });
   const sep=trips.reduce((a,t)=>a+(t.ciclo||0),0);
@@ -1578,9 +1607,12 @@ function planRoutes(){
   const carga=p=>S0[p.id].length+Object.keys(PED.ocup[p.id]||{}).length;
   trips.forEach((t,i)=>{ t.id=i; t.assigned=null; if(t.excede)return;
     const compat=ST.pm.filter(p=>t.peso<=p.cap&&t.comp<=pmLen(p));
-    const cand=compat.filter(p=>S0[p.id].length>0).map(p=>({p,dh:dhTo(S0[p.id].slice(-1)[0].dest,t.orig)})).filter(x=>x.dh!=null&&x.dh<=ST.chainKm).sort((a,b)=>a.dh-b.dh);
-    const chosen=ST.pm.find(p=>p.id===MOV[t.key])||(cand.length?cand[0].p:compat.sort((a,b)=>carga(a)-carga(b)||a.cap-b.cap)[0]);
-    if(chosen){t.assigned=chosen.id;S0[chosen.id].push(t);}
+    // só conjuntos com dias livres; primeiro os que cumprem o prazo, depois o encadeamento, depois o menos ocupado
+    const cand=compat.filter(p=>temDia(p.id,t.disp,'')).map(p=>{planDays([...S0[p.id],t],p.id); const u=S0[p.id].slice(-1)[0], dh=u?dhTo(u.dest,t.orig):null; return {p,late:t._late?1:0,date:t._date,dh:dh!=null&&dh<=ST.chainKm?dh:1e6};})
+      .sort((a,b)=>a.late-b.late||(a.late?dCmp(a.date,b.date):0)||a.dh-b.dh||carga(a.p)-carga(b.p)||a.p.cap-b.p.cap);
+    const man=ST.pm.find(p=>p.id===MOV[t.key]&&temDia(p.id,t.disp,''));
+    const chosen=man||(cand[0]&&cand[0].p);
+    if(chosen){t.assigned=chosen.id;S0[chosen.id].push(t);} else {t.semDisp=compat.map(p=>p.id);t._date=null;}
   });
   PLAN={trips,sep};
   renderPlan();
@@ -1604,7 +1636,7 @@ function renderPlan(){
   const km={loadedKm,deadKm,unknown};
   const conj=trips.filter(t=>pedsDe(t).length>1);
   const nReq=new Set(trips.flatMap(t=>t.ids)).size, poupa=trips.reduce((a,t)=>a+(t.poupa||0),0);
-  const excede=trips.filter(t=>t.excede);
+  const excede=trips.filter(t=>t.excede), semDisp=trips.filter(t=>t.semDisp);
   const totalKm=km.loadedKm+km.deadKm;
   let html=`<div class="grid g3" style="margin-top:16px">
     <div class="kpi"><div class="l">Pedidos</div><div class="n">${nReq}</div></div>
@@ -1627,7 +1659,7 @@ function renderPlan(){
     :'<p class="small muted" style="margin:0">Nenhum pedido se pode juntar: não cabem no mesmo conjunto, as datas não coincidem ou não se poupam quilómetros.</p>';
   html+=`</div>`;
   html+=`<div class="card"><div class="flex between"><h2 style="margin:0">Plano por conjunto (ordenado por prazo)</h2><button class="ghost btn mini" onclick="planRoutes()">↺ Reotimizar</button></div>
-    <p class="small muted">Os dias contam com o que já está planeado para cada conjunto e saltam fins de semana e feriados. Pode <b>mover cada viagem</b> para outro conjunto; se exceder o peso ou o comprimento (⚠), é pedida confirmação. <b>Agendar</b> abre a janela de agendamento já preenchida; nada fica no plano antes de confirmar.</p>
+    <p class="small muted">Só entram conjuntos disponíveis. Os dias contam com o que já está planeado e saltam fins de semana, feriados, férias, baixas e oficina. Pode <b>mover cada viagem</b> para outro conjunto; se exceder o peso ou o comprimento (⚠), é pedida confirmação. <b>Agendar</b> abre a janela de agendamento já preenchida; nada fica no plano antes de confirmar.</p>
     <div class="grid g3">`;
   let fleetDays=0, fleetLate=0, fleetNoCoord=false, fleetDrive=0;
   ST.pm.forEach(p=>{
@@ -1638,7 +1670,7 @@ function renderPlan(){
     const dayTot={}; list.forEach(t=>{ if(t._driveH!=null){dayTot[t._day]=(dayTot[t._day]||0)+t._driveH; fleetDrive+=t._driveH;} });
     html+=`<div style="border:1px solid var(--line);border-radius:8px;padding:10px">
       <div class="flex between"><b>${p.id}</b><span class="tag">${list.length} viagem(ns)${daysNeeded>1?' · '+daysNeeded+' dias':''}</span></div>
-      <div class="muted small">${p.trator} + ${p.pm}${p.mot?' · '+p.mot:''}</div>`;
+      <div class="muted small">${p.trator} + ${p.pm}${p.mot?' · '+p.mot:''}</div><div style="margin-top:4px">${dispHTML(p.id)}</div>`;
     let curDay=null;
     list.forEach((t,ix)=>{
       if(t._day!==curDay){
@@ -1657,7 +1689,7 @@ function renderPlan(){
       const driveTag=t._driveH!=null
         ? ` <span class="tag" title="ida + volta vazia ≈ ${t._round} km a ${velEff().toFixed(0)} km/h">🕒 ${t._driveH.toFixed(1)}h</span>`
         : ' <span class="tag" title="falta coordenada de origem/destino">🕒 n/d</span>';
-      const moveSel=`<select onchange="moveTrip('${t.id}',this.value)" style="width:auto;font-size:11px;padding:2px 5px">${ST.pm.map(pp=>{const ok=t.peso<=pp.cap&&t.comp<=pmLen(pp);return `<option value="${pp.id}" ${pp.id===p.id?'selected':''}>${pp.id}${ok?'':' ⚠'}</option>`;}).join('')}</select>`;
+      const moveSel=`<select onchange="moveTrip('${t.id}',this.value)" style="width:auto;font-size:11px;padding:2px 5px">${ST.pm.map(pp=>{const ok=t.peso<=pp.cap&&t.comp<=pmLen(pp),liv=temDia(pp.id,t.disp,'');return `<option value="${pp.id}" ${pp.id===p.id?'selected':liv?'':'disabled'}>${pp.id}${liv?(ok?'':' ⚠'):' · indisponível'}</option>`;}).join('')}</select>`;
       html+=`<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)${over?';outline:1px solid var(--dang);outline-offset:2px;border-radius:6px':''}">
         ${chainMsg?`<div class="small" style="color:${dh===0?'#4ade80':'#fbbf24'}">${chainMsg}</div>`:''}
         <div class="small">${pedLinks(t)}${t.partido?` <span class="pill p-warn">parte ${t.partido}</span>`:''}</div>
@@ -1671,7 +1703,7 @@ function renderPlan(){
         ${t._ocup?'<div class="small muted">O conjunto já tem serviço neste dia.</div>':''}${t.partido?'<div class="small" style="color:var(--warn)">Este pedido não cabe numa só viagem: divida-o em vários pedidos para o agendar.</div>':''}
       </div>`;
     });
-    if(!list.length)html+='<div class="small muted" style="margin-top:8px">— sem viagens (move viagens para aqui) —</div>';
+    if(!list.length)html+='<div class="small muted" style="margin-top:8px">'+(temDia(p.id,'','')?'— sem viagens (pode mover viagens para aqui) —':'— indisponível: não recebe viagens —')+'</div>';
     html+='</div>';
   });
   html+=`</div></div>`;
@@ -1685,6 +1717,11 @@ function renderPlan(){
     ${fleetNoCoord?`<div class="warnbox">Há viagens sem distância (falta coordenada de origem/destino) — os tempos de condução não foram validados.${LAST_MISSING_LOCS.length?` Em falta: ${LAST_MISSING_LOCS.map(x=>'<b>'+escH(x||'—')+'</b>').join(', ')}.`:''} Preencha em <b>Parâmetros › Locais</b>${LAST_MISSING_LOCS.length?` <button class="ghost btn mini" onclick="addLocsAndGo()">➕ Adicionar e preencher</button>`:''}, ou indique as coordenadas no pedido.</div>`:''}
     ${fleetLate?'<div class="warnbox">Há viagens cujo dia de execução ultrapassa o prazo de entrega quando se respeita o limite diário de condução. Reforce com outro conjunto/motorista, antecipe a recolha, ou recorra a terceiros.</div>':''}
   </div>`;
+  if(semDisp.length){
+    html+=`<div class="card"><h2>⚠ Sem porta-máquinas disponível</h2>`;
+    semDisp.forEach(t=>html+=`<div class="warnbox">${pedLinks(t)} · ${escH(tripLabel(t))}: só cabe em ${t.semDisp.map(id=>`<b>${escH(id)}</b> (${escH((periodosInd(id)[0]||{r:'indisponível'}).r)})`).join(', ')}. Recorra a terceiros ou altere a disponibilidade.</div>`);
+    html+='</div>';
+  }
   if(chains.length){
     html+=`<div class="card"><h2>Encadeamentos sugeridos (evitar viagem vazia)</h2>`;
     chains.forEach(([a,b,dh])=>{html+=`<div class="note">Após entregar <b>${escH(tripLabel(a))}</b> em <b>${escH(a.dest)}</b>, o conjunto pode recolher <b>${escH(tripLabel(b))}</b> (sai de ${escH(b.orig)}${dh>0?`, a ≈${dh} km`:', mesmo local'}) em vez de voltar vazio.</div>`;});
@@ -1944,7 +1981,7 @@ document.getElementById('fileAll').onchange=e=>{
 };
 function replaceState(d){ const n=load(d); Object.keys(ST).forEach(k=>delete ST[k]); Object.assign(ST,n); save(); renderAll(); }
 function renderAll(){
-  try{initClasses();renderSel();renderMselList();renderGrpQuick();renderCat();renderGroups();renderPM();renderPrefs();renderLegal();renderLocais();renderFretes();refreshDatalists();renderReqTable();}catch(e){console.error(e);}
+  try{initClasses();renderSel();renderMselList();renderGrpQuick();renderCat();renderGroups();renderPM();renderPrefs();renderLegal();renderLocais();renderFretes();refreshDatalists();renderReqTable();renderDisp();}catch(e){console.error(e);}
   if(document.getElementById('dash').classList.contains('active')) try{renderDash();}catch(_){}
   if(window.mvRender) window.mvRender();
 }
