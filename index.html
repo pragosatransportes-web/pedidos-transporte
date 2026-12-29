@@ -272,7 +272,7 @@ table.lnk td.cur{box-shadow:inset 0 0 0 2px var(--own)}
 .pc header small{font-size:11px}
 .pc-l{list-style:none;margin:0;padding:0 9px;flex:1}
 .pc-l li{border-bottom:1px dashed var(--line);min-height:30px}
-.pc-l li:last-child{border-bottom:0}
+.pc-l li:last-child{border-bottom:0}.pc-l li.ck{display:flex;align-items:flex-start}.pc-l li.ck>.ag-ck{margin:9px 4px 0 0;flex:none}.pc-l li.ck>.pc-i{flex:1;min-width:0}.pc-l li.sel{background:color-mix(in srgb,var(--comb) 12%,transparent);border-radius:8px}.pc-l li.ck .pc-i.comb>.chip:last-child{grid-column:2/-1;justify-self:start}.pc>.ag-selbar{margin:6px 9px 2px}
 .tbl-at{border-collapse:collapse;width:100%}.tbl-at td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.tbl-at td:first-child{white-space:nowrap;width:1%}
 kbd{display:inline-block;font:600 12px/1.4 ui-monospace,Consolas,monospace;padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--panel)}
 .toast .btn{vertical-align:middle;background:transparent;color:inherit;border-color:currentColor}
@@ -1495,6 +1495,34 @@ function combCusto(s,D){return s.reduce((t,x,i)=>i?t+D[s[i-1]][x]:t,0);}
 function combMelhor(C,Dd,D){const PC=C.length<=6?combPerms(C):[combGreedy(null,C,D)];let best=null,bc=Infinity;
   for(const pc of PC){const PD=Dd.length<=6?combPerms(Dd):[combGreedy(pc[pc.length-1],Dd,D)];for(const pd of PD){const s=pc.concat(pd);const c=combCusto(s,D);if(c<bc){bc=c;best=s;}}}
   return best;}
+/* Combinar cargas já atribuídas: seleção feita no cartão da viatura (só serviços em pré-planeamento da mesma viatura e dia) */
+const vComb=p=>!!p&&estV(p)===EST_PRE&&p.tipo!=="viatura"&&emViatura(p)&&!!p.previstoInicio&&can.log();
+const vSelIds=k=>S.vSel&&S.vSel.k===k?[...S.vSel.ids].filter(id=>vComb(M.ped[id])):[];
+const combTodos=ids=>[...new Set(ids.flatMap(id=>{const p=M.ped[id];return !p?[]:p.combId?combSib(p).map(x=>x.id):[id];}))];
+function vSelBar(k){const ids=vSelIds(k);if(!ids.length)return "";const un=new Set(ids.map(id=>M.ped[id].combId||id)).size,cb=ids.find(id=>M.ped[id].combId);
+  return `<div class="ag-selbar"><b>${ids.length} selecionada${ids.length>1?"s":""}</b><button type="button" class="btn sm pri" data-act="combAbrir" data-a="v" ${un<2?"disabled":""}>⇄ Combinar carga</button>${cb&&un===1?`<button type="button" class="btn sm" data-act="combSeparar" data-a="${esc(cb)}">Separar carga</button>`:""}<button type="button" class="btn sm ghost" data-act="vSelClr">Limpar</button></div>`;}
+/* serviços do dia numa viatura, por ordem; uma carga combinada conta como um só */
+function viaUnid(vid,dia){const m=new Map();scope().filter(x=>emViatura(x)&&x.recurso.viaturaId===vid&&[...PLAN,"Em execução","Concluído"].includes(x.estado)&&x.previstoInicio&&dayKey(x.previstoInicio)===dia).forEach(x=>{const k=x.combId||x.id;if(!m.has(k))m.set(k,{k,xs:[],ini:Date.parse(x.previstoInicio),fim:0});const u=m.get(k);u.xs.push(x);u.fim=Math.max(u.fim,fimPrevisto(x));});
+  return [...m.values()].sort((a,b)=>a.ini-b.ini);}
+/* serviços a seguir a "ini": encostam ao novo fim, mantendo os intervalos que já tinham. Só mexe no pré-planeamento e nunca nas horas marcadas em obra */
+function viaEncosta(U,fora,ini,fim){let cur=fim,ant=0;const out=[];const iso=t=>new Date(t).toISOString();
+  U.forEach(u=>{const gap=ant?Math.max(0,u.ini-ant):0;ant=Math.max(ant,u.fim);if(fora.has(u.k)||u.ini<ini)return;
+    if(!u.xs.every(x=>estV(x)===EST_PRE&&!pedAnc(x))){cur=Math.max(cur,u.fim);return;}
+    let t=cur+gap;u.xs.forEach(x=>{const d=janT(x)?janDisp(x).v:null;if(d)t=Math.max(t,Math.min(Date.parse(d),u.ini));});const dl=t-u.ini;cur=t+(u.fim-u.ini);
+    if(dl)u.xs.forEach(x=>{const sh=v=>v?iso(Date.parse(v)+dl):null;out.push([x,{previstoInicio:sh(x.previstoInicio),previstoFim:iso(fimPrevisto(x)+dl),chegadaPrevista:sh(x.chegadaPrevista),fimTrabalho:sh(x.fimTrabalho)}]);});});
+  return out;}
+function combNaVia(m){const ps=m.ids.map(id=>M.ped[id]);const [vid,dia]=m.via,v=M.via[vid]||viaturasAll().find(x=>x.id===vid)||{};const U=viaUnid(vid,dia),ks=new Set(ps.map(p=>p.combId||p.id)),mine=U.filter(u=>ks.has(u.k));if(!mine.length)return null;
+  const T=combTotais(m),p1=mine[0].xs[0],af=p1.recurso.afetacao||null,d1=(af&&af.conducao1Min)||0,pausas=T.cond?Math.max(0,Math.ceil(T.cond/(PS.pausaApos*60))-1)*Math.round(PS.pausaDur*60):0;
+  const min=T.min+d1+pausas,ini=mine[0].ini,fim=ini+min*60000,seg=viaEncosta(U,ks,ini,fim),av=[],antes=ocupacao(vid,dia).ref,_c=new Set();
+  let depois=antes-mine.reduce((t,u)=>t+horasPrev(u.xs[0],dia),0)+horasNoDia(ini,fim,dia);seg.forEach(([x,q])=>{const k=x.combId||x.id;if(_c.has(k))return;_c.add(k);depois+=horasPrev({...x,...q},dia)-horasPrev(x,dia);});depois=Math.max(0,depois);
+  if(depois>antes+.05)av.push("Combinadas, estas cargas ocupam a viatura mais tempo do que separadas.");
+  if(v.pm){try{const nums=ps.flatMap(p=>(p.maquinas||[]).map(x=>x.num)),A=nums.length?analiseMaq({nums}):null,r=A&&A.rank&&A.rank.find(x=>x.pm.id===v.pm.id);if(r&&!r.fits)av.push(`${v.pm.id} não leva estas máquinas numa só viagem: ${r.why.join(" · ")}.`);}catch(e){console.warn(e);}}
+  ps.forEach(p=>janAvisos(p,new Date(ini).toISOString(),new Date(fim).toISOString()).forEach(t=>av.push(`${p.numero}: ${t}`)));
+  if(ps.some(p=>p.recurso.regresso))av.push("O regresso à sede é retirado: volte a marcá-lo no cartão, depois de combinar.");
+  if(!m.D)av.push("Sem a distância entre todos os locais, a hora de fim só conta as cargas e descargas.");
+  return {v,vid,dia,p1,af,d1,pausas,T,min,ini,fim,antes,depois,seg,av,nAntes:mine.length};}
+function combViaHtml(m){const R=combNaVia(m);if(!R)return "";const t=x=>fmtT(new Date(x).toISOString());
+  return `<div class="note" style="margin-top:10px"><b>${esc(R.v.matricula||R.v.ident||"Viatura")} · ${fmtD(R.dia)}: das ${t(R.ini)} às ${t(R.fim)}</b> <small>(${fmtMin(R.min)}${R.d1?`, com ${fmtMin(R.d1)} até à primeira carga`:""}${R.pausas?`${R.d1?" e":", com"} ${fmtMin(R.pausas)} de pausas`:""})</small><br><small>A viatura passa de <b>${hTxt(R.antes)}</b> para <b>${hTxt(R.depois)}</b> neste dia.${R.seg.length?` Muda também a hora de: ${R.seg.map(([x,q])=>`${esc(x.numero)} (${fmtT(x.previstoInicio)} → ${fmtT(q.previstoInicio)})`).join(", ")}.`:""}</small></div>${R.av.length?`<div class="note warn" style="margin-top:8px">${R.av.map(x=>`⚠ ${esc(x)}`).join("<br>")}</div>`:""}`;}
 async function combPrep(ids){const ps=ids.map(id=>M.ped[id]).filter(Boolean);const stops=[];
   const tC=p=>numOr(p.tempoCargaMin)??(+CFG().tCargaMin||0),tD=p=>numOr(p.tempoDescargaMin)??(+CFG().tDescargaMin||0);
   ps.forEach(p=>{if(p.localCarga||p.coordCarga)stops.push({t:"c",pid:p.id,nome:locTxt(p,"c")||p.coordCarga,pt:ptLoc(p.localCarga,p.coordCarga),min:tC(p)});});
@@ -1519,7 +1547,7 @@ function combModalHtml(m,wrap){const head=`<h2>⇄ Combinar carga (${m.ids.lengt
   const body=`<p class="muted" style="margin-top:0">O camião passa primeiro por todos os locais de carga e depois pelos de descarga. ${m.D?"A ordem sugerida é a mais curta; use ↑ ↓ para a alterar.":""}</p>
    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Paragem</th><th>Local</th><th>Pedido</th><th>Desde a anterior</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
    <div class="note comb-note" style="margin-top:10px"><b>${T.km!=null?Math.round(T.km)+" km · ":""}${fmtMin(T.min)}</b> ${T.cond!=null?`<small>(condução ${fmtMin(T.cond)} a ${Math.round(combVel())} km/h + cargas e descargas ${fmtMin(T.par)})</small>`:`<small>(só cargas e descargas: ${fmtMin(T.par)})</small>`}
-   ${alt&&Ts!=null?`<br><small>Ordem alterada · a sugerida tinha ${Math.round(Ts)} km.</small>`:""}<br><small class="muted">${fonteTxt}. Não inclui a deslocação desde a sede nem as pausas do tacógrafo.</small></div>${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`;
+   ${alt&&Ts!=null?`<br><small>Ordem alterada · a sugerida tinha ${Math.round(Ts)} km.</small>`:""}<br><small class="muted">${fonteTxt}${/[.]$/.test(fonteTxt)?"":"."} ${m.via?"":"Não inclui a deslocação desde a sede nem as pausas do tacógrafo."}</small></div>${m.via?combViaHtml(m):""}${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`;
   return wrap(head,body,`<button class="btn" data-act="close">Cancelar</button>${alt?`<button class="btn" data-act="combRepor">Repor sugestão</button>`:""}<button class="btn pri" data-act="combOk">Validar e combinar</button>`);}
 function showCombCtx(x,y,id){hideCtx();const P=M.ped[id];if(!P)return;S.agSel=S.agSel||new Set();if(!S.agSel.has(id)){S.agSel.add(id);render();}const n=S.agSel.size;
   const d=document.createElement("div");d.className="ctx";d.setAttribute("role","menu");
@@ -2289,10 +2317,11 @@ function pedCPQ(p){const o=M.obra[p.obraId];const nf=v=>Number(v).toLocaleString
   const extra=[["cisterna","recolha","fornecedor"].includes(p.tipo)&&p.nCargas>1?`${p.nCargas} cargas`:"",p.cargaTot>1?`carga ${p.cargaIdx}/${p.cargaTot}`:""].filter(Boolean).join(" · ");
   return{cli,obra:obra&&obra!==cli?obra:"",it,extra,
     prod:it.map(x=>x.p).filter(Boolean).join(" + "),qtd:[it.map(x=>x.q).filter(Boolean).join(" + "),extra].filter(Boolean).join(" · ")};}
-function planoItem(p,dia){const x=itemTxt(p,dia),od=locObra(p,"d"),mesma=!!od&&od.id===p.obraId;
+function planoItem(p,dia,ck){const x=itemTxt(p,dia),od=locObra(p,"d"),mesma=!!od&&od.id===p.obraId;
   const ov=can.log()&&!FINAIS.includes(p.estado)&&PLAN.includes(p.estado)&&emViatura(p)?p.recurso.viaturaId:"";
-  return `<li${can.log()&&!FINAIS.includes(p.estado)?` draggable="true" data-drag="${p.id}"`:""}${ov?` data-ordv="${esc(ov)}" data-ordp="${p.id}" title="Arraste para cima ou para baixo para mudar a ordem nesta viatura"`:""}><button class="pc-i ${p.prioridade==="urgente"?"urg":""} ${p.combId?"comb":""}" data-act="ped" data-a="${p.id}"><span class="t num">${esc(x.h)}</span><span class="d"><b>${esc(numT(p))}</b> ${mesma?`<span title="${esc(destTxt(p))}">${esc(locTxt(p,"d"))}</span>`:esc(destTxt(p))}<br><span class="x">${esc(matDesc(p)||"—")}${locTxt(p,"d")&&!mesma?" → "+esc(locTxt(p,"d")):""}</span></span>${p.estado!=="Agendado"||presC(p)?chipEp(p):chipAtr(p)}${chipComb(p,true)}${(()=>{const al=S._cfPed&&S._cfPed.get(p.id);return al&&al.length?`<span class="chip c-bad pc-al" title="${esc(al.map(a=>"⚠ "+a.txt).join("\n"))}">⚠${al.length>1?" "+al.length:""}</span>`:"";})()}</button></li>`;}
-function planoCard(v,peds,d,o={}){const lines=Math.max(5,peds.length+1);const fill=lines-peds.length;
+  const sl=ck&&S.vSel&&S.vSel.ids.has(p.id);
+  return `<li${ck?` class="ck${sl?" sel":""}" data-vck="${p.id}"`:""}${can.log()&&!FINAIS.includes(p.estado)?` draggable="true" data-drag="${p.id}"`:""}${ov?` data-ordv="${esc(ov)}" data-ordp="${p.id}" title="Arraste para cima ou para baixo para mudar a ordem nesta viatura${ck?" · caixa, Ctrl+clique ou botão direito para combinar":""}"`:""}>${ck?`<input type="checkbox" class="ag-ck" data-act="vSel" data-a="${p.id}" ${sl?"checked":""} aria-label="Selecionar ${esc(p.numero)} para combinar">`:""}<button class="pc-i ${p.prioridade==="urgente"?"urg":""} ${p.combId?"comb":""}" data-act="ped" data-a="${p.id}"><span class="t num">${esc(x.h)}</span><span class="d"><b>${esc(numT(p))}</b> ${mesma?`<span title="${esc(destTxt(p))}">${esc(locTxt(p,"d"))}</span>`:esc(destTxt(p))}<br><span class="x">${esc(matDesc(p)||"—")}${locTxt(p,"d")&&!mesma?" → "+esc(locTxt(p,"d")):""}</span></span>${p.estado!=="Agendado"||presC(p)?chipEp(p):chipAtr(p)}${chipComb(p,true)}${(()=>{const al=S._cfPed&&S._cfPed.get(p.id);return al&&al.length?`<span class="chip c-bad pc-al" title="${esc(al.map(a=>"⚠ "+a.txt).join("\n"))}">⚠${al.length>1?" "+al.length:""}</span>`:"";})()}</button></li>`;}
+function planoCard(v,peds,d,o={}){let ckU;const lines=Math.max(5,peds.length+1);const fill=lines-peds.length;
   const sel=can.log()&&!o.sem&&d.cand.length?`<select class="pc-add" data-assign="${esc(v.id)}" aria-label="Atribuir pedido a ${esc(v.ident)}"><option value="">+ Atribuir pedido…</option>${d.cand.map(p=>`<option value="${p.id}">${esc(p.numero)} · ${esc(TIPO_SHORT[p.tipo]||"")} · ${esc(M.obra[p.obraId]?.codigo||"")} · ${fmtDT(p.periodoInicio||p.pretendidaEm)}</option>`).join("")}</select>`:"";
   const ult=!o.sem&&can.log()?ultimoDoDia(peds,d.dia):null,rg=ult&&ult.recurso&&ult.recurso.regresso;
   const regB=ult?`<button class="pc-add pc-reg ${rg?"on":""}" data-act="regresso" data-a="${ult.id}" title="${rg?`Regresso de ${esc(ult.numero)} à sede ${esc(rg.sede)} (${rg.km} km)`:`Somar a condução de regresso à sede depois de ${esc(ult.numero)}`}">${rg?`↩ Regresso a ${esc(rg.sede)} · ${fmtMin(rg.min)}`:"↩ Regressar à sede"}</button>`:"";
@@ -2307,7 +2336,8 @@ function planoCard(v,peds,d,o={}){const lines=Math.max(5,peds.length+1);const fi
    ${o.titulo?"":`<small>${esc([areaEmp(v),M.zona[vZona(v)]?.nome,"Sede: "+sedeInicio(v),v.suplente?"suplente":"",(v.disponibilidade||"disponivel")==="manutencao"?"em manutenção":(v.disponibilidade==="indisponivel"?"indisponível":"")].filter(Boolean).join(" · "))}</small>`}</header>
   ${(()=>{if(o.sem||!can.log())return "";const nP=peds.filter(p=>estV(p)===EST_PRE).length,nA=peds.filter(p=>estV(p)===EST_APR).length;
     return (S._pre&&nP?`<button type="button" class="btn sm pc-apv" data-act="planEnviarVia" data-a="${esc(v.id+"|"+d.dia)}">Enviar ${nP} para aprovação →</button>`:"")+(S._apr&&nA?`<label class="pc-sel"><input type="checkbox" class="ag-ck" id="apvc_${esc(v.id)}" data-act="apvSel" data-a="${esc(v.id)}" ${apvSelSet().has(v.id)?"checked":""}> Selecionar para aprovar</label><button type="button" class="btn sm pri pc-apv" data-act="planAprovarVia" data-a="${esc(v.id+"|"+d.dia)}">✓ Aprovar ${nA} desta viatura</button>`:"");})()}
-  <ol class="pc-l">${peds.map(p=>planoItem(p,d.dia)).join("")}${Array.from({length:fill},()=>`<li class="vz"></li>`).join("")}</ol>${(sel&&!S._apr)||regB?`<div class="pc-acts">${S._apr?"":sel}${regB}</div>`:""}</article>`;}
+  ${(()=>{ckU=S._pre&&!o.sem?new Set(peds.filter(p=>vComb(p)&&dayKey(p.previstoInicio)===d.dia).map(p=>p.id)):new Set();if(ckU.size<2)ckU.clear();return ckU.size?vSelBar(v.id+"|"+d.dia):"";})()}
+  <ol class="pc-l">${peds.map(p=>planoItem(p,d.dia,ckU.has(p.id))).join("")}${Array.from({length:fill},()=>`<li class="vz"></li>`).join("")}</ol>${(sel&&!S._apr)||regB?`<div class="pc-acts">${S._apr?"":sel}${regB}</div>`:""}</article>`;}
 function regBase(P){if(P.fimTrabalho)return Date.parse(P.fimTrabalho);const f=fimPrevisto(P);if(f==null)return null;const g=P.recurso&&P.recurso.regresso;return g?f-g.min*60000:f;}
 function ultimoDoDia(peds,dia){const c=(peds||[]).filter(p=>!["Rejeitado","Cancelado"].includes(p.estado)&&p.previstoInicio&&dayKey(new Date(fimPrevisto(p)).toISOString())===dia);if(!c.length)return null;return c.reduce((a,b)=>fimPrevisto(b)>fimPrevisto(a)?b:a);}
 /* alertas por pedido (os mesmos de “Conflitos e alertas”), para mostrar no cartão da viatura e em cada serviço */
@@ -3412,7 +3442,7 @@ function agendarBody(P,m){const F=m.f;P={...P,fds:!!F.fds};const P0=P,multi=pedM
    if(R&&ini&&!isV){const a0=Date.parse(ini),tIni=R.d1+R.tc,tFim=R.d2+R.td,trab=tIni+tFim;
     const outros=F.origem==="propria"&&F.viaturaId?scope().filter(o=>o.id!==P.id&&!(P.combId&&o.combId===P.combId)&&[...PLAN,"Em execução","Concluído"].includes(o.estado)&&o.recurso?.viaturaId===F.viaturaId&&o.previstoInicio&&dayKey(o.previstoInicio)===dayKey(ini)&&Date.parse(o.previstoInicio)<a0):[];
     const dia0=Math.min(a0,...outros.map(o=>Date.parse(o.previstoInicio)));
-    const condOut=outros.reduce((t,o)=>{const af=o.recurso?.afetacao;return t+(af?(af.conducao1Min||0)+(af.conducao2Min||0):0);},0);
+    const _cc=new Set(),condOut=outros.filter(o=>!o.combId||!_cc.has(o.combId)&&!!_cc.add(o.combId)).reduce((t,o)=>{const af=o.recurso?.afetacao;return t+(af?(af.conducao1Min||0)+(af.conducao2Min||0):0);},0);
     const amp=(a0+trab*60000-dia0)/60000,cond=condOut+R.d1+R.d2;
     if(amp>780||cond>540){const minFim=a0+(tIni+REP_MIN+tFim)*60000;m._minFim=minFim;
       const porque=amp>780?`a amplitude de 13 h da jornada iniciada às ${fmtT(new Date(dia0).toISOString())}`:`as 9 h de condução diária`;
@@ -3752,7 +3782,14 @@ const A={
     catch(e){console.error(e);m.err=`Parou a meio (${nO} obra(s) já juntas): ${errMsg(e)}. Volte a abrir para ver o que falta.`;if(btn)btn.disabled=false;render();}},
   agSel(id){S.agSel=S.agSel||new Set();S.agSel.has(id)?S.agSel.delete(id):S.agSel.add(id);render();},
   agSelClr(){S.agSel=new Set();render();},
-  combAbrir(){hideCtx();if(!can.log())return;const sel=[...(S.agSel||[])].filter(id=>M.ped[id]);const ids=[...new Set(sel.flatMap(id=>{const p=M.ped[id];return p.combId?combSib(p).map(x=>x.id):[id];}))];
+  vSel(id){const P=M.ped[id];if(!vComb(P))return;const k=P.recurso.viaturaId+"|"+dayKey(P.previstoInicio);if(!S.vSel||S.vSel.k!==k)S.vSel={k,ids:new Set()};const g=P.combId?combSib(P).filter(vComb).map(x=>x.id):[id],on=S.vSel.ids.has(id);g.forEach(x=>on?S.vSel.ids.delete(x):S.vSel.ids.add(x));render();},
+  vSelClr(){S.vSel=null;render();},
+  combAbrir(a){hideCtx();if(!can.log())return;
+    if(a==="v"){const k=S.vSel&&S.vSel.k,iv=combTodos(vSelIds(k)),pv=iv.map(id=>M.ped[id]);if(new Set(pv.map(p=>p.combId||p.id)).size<2){toast("Selecione 2 ou mais cargas da mesma viatura.","bad");return;}
+      const i=k.lastIndexOf("|"),via=[k.slice(0,i),k.slice(i+1)],mau=pv.filter(p=>!vComb(p)||p.recurso.viaturaId!==via[0]||dayKey(p.previstoInicio)!==via[1]);if(mau.length){toast(`Só se combinam cargas em pré-planeamento, na mesma viatura e no mesmo dia. Fora disso: ${mau.map(p=>`${p.numero} (${estV(p)})`).join(", ")}.`,"bad");return;}
+      S.modal={t:"combinar",ids:iv,via,calc:true};render();
+      combPrep(iv).then(r=>{if(S.modal&&S.modal.t==="combinar"&&S.modal.ids===iv){Object.assign(S.modal,r,{calc:false});render();}}).catch(e=>{if(S.modal&&S.modal.t==="combinar"){S.modal=null;toast(errMsg(e),"bad");render();}});return;}
+    const sel=[...(S.agSel||[])].filter(id=>M.ped[id]);const ids=[...new Set(sel.flatMap(id=>{const p=M.ped[id];return p.combId?combSib(p).map(x=>x.id):[id];}))];
     const ps=ids.map(id=>M.ped[id]);const bloq=ps.filter(p=>!["Aprovado","Por agendar"].includes(p.estado));
     if(ids.length<2){toast("Selecione 2 ou mais pedidos para combinar.","bad");return;}
     if(ps.some(p=>p.tipo==="viatura")){toast("Os pedidos “Atribuir viatura” não têm carga nem descarga e não se combinam.","bad");return;}
@@ -3761,15 +3798,34 @@ const A={
     combPrep(ids).then(r=>{if(S.modal&&S.modal.t==="combinar"&&S.modal.ids===ids){Object.assign(S.modal,r,{calc:false});render();}}).catch(e=>{if(S.modal&&S.modal.t==="combinar"){S.modal.calc=false;S.modal.err=errMsg(e);render();}});},
   combMover(a){const m=S.modal;if(!m||m.t!=="combinar")return;const[k,d]=a.split("|").map(Number);const j=k+d;if(j<0||j>=m.ordem.length)return;if(m.stops[m.ordem[k]].t!==m.stops[m.ordem[j]].t)return;[m.ordem[k],m.ordem[j]]=[m.ordem[j],m.ordem[k]];render();},
   combRepor(){const m=S.modal;if(m&&m.sug){m.ordem=[...m.sug];render();}},
-  async combOk(){const m=S.modal;if(!m||m.t!=="combinar"||m.calc)return;const ps=m.ids.map(id=>M.ped[id]);if(ps.some(p=>!p||!["Aprovado","Por agendar"].includes(p.estado))){m.err="Um dos pedidos mudou de estado entretanto. Feche e volte a selecionar.";return render();}
+  async combOk(){const m=S.modal;if(!m||m.t!=="combinar"||m.calc||m.busy)return;if(m.via)return A.combViaOk();const ps=m.ids.map(id=>M.ped[id]);if(ps.some(p=>!p||!["Aprovado","Por agendar"].includes(p.estado))){m.err="Um dos pedidos mudou de estado entretanto. Feche e volte a selecionar.";return render();}
     const T=combTotais(m);const cid=rid(),dep=m.depois;const paragens=m.ordem.map(i=>({t:m.stops[i].t,pid:m.stops[i].pid,nome:m.stops[i].nome||""}));
     const ordD=paragens.filter(s=>s.t==="d").map(s=>s.pid);const tot=ps.length;const tt=nowISO();
     const combRota={paragens,km:T.km!=null?Math.round(T.km*10)/10:null,min:T.min,fonte:m.fonte,validadaEm:tt,validadaPor:S.me.id};
     for(const p of ps){const outros=ps.filter(x=>x.id!==p.id).map(x=>x.numero).join(", ");
-      await savePed(p,{combId:cid,combIdx:ordD.indexOf(p.id)+1,combTot:tot,combRota,historico:hist(p,"Carga combinada",`Com ${outros} · ${combRota.km!=null?combRota.km+" km · ":""}${fmtMin(T.min)}`)});}
+      await savePed(p,{combId:cid,combIdx:ordD.indexOf(p.id)+1,combTot:tot,combRota,combAntes:null,historico:hist(p,"Carga combinada",`Com ${outros} · ${combRota.km!=null?combRota.km+" km · ":""}${fmtMin(T.min)}`)});}
     S.modal=null;S.agSel=new Set();toast(`Carga combinada: ${ps.map(p=>p.numero).join(", ")}. ${dep?"Confirme agora o agendamento.":"Arraste um dos cartões para um camião para agendar a carga toda."}`);render();
     if(dep){for(let i=0;i<30&&!ps.every(p=>M.ped[p.id]&&M.ped[p.id].combId===cid);i++){await new Promise(r=>setTimeout(r,100));doRender();}if(!S.modal)planAtrib(ps[0].id,dep.pm,dep.dia);}},
-  async combSeparar(id){hideCtx();const P=M.ped[id];if(!P||!P.combId||!can.log())return;const sib=combSib(P);const ag=sib.filter(x=>[...PLAN,"Em execução","Concluído"].includes(x.estado));
+  async combViaOk(){const m=S.modal,ps=m.ids.map(id=>M.ped[id]);if(ps.some(p=>!vComb(p)||p.recurso.viaturaId!==m.via[0]||dayKey(p.previstoInicio)!==m.via[1])){m.err="Uma das cargas mudou entretanto. Feche e volte a selecionar.";return render();}
+    const R=combNaVia(m);if(!R)return;m.busy=true;const cid=rid(),tt=nowISO(),iso=t=>new Date(t).toISOString(),T=R.T,r1=x=>x==null?null:Math.round(x*10)/10;
+    const paragens=m.ordem.map(i=>({t:m.stops[i].t,pid:m.stops[i].pid,nome:m.stops[i].nome||""})),ordD=paragens.filter(s=>s.t==="d").map(s=>s.pid),soma=q=>m.stops.filter(s=>s.t===q).reduce((t,s)=>t+(s.min||0),0);
+    const combRota={paragens,km:r1(T.km),min:R.min,fonte:m.fonte,validadaEm:tt,validadaPor:S.me.id},k1=(R.af&&R.af.km1)||0;
+    const af=R.af?{...R.af,km2:r1(T.km),kmTotal:T.km!=null?r1(T.km+k1):null,cargaMin:soma("c"),conducao2Min:T.cond||0,descargaMin:soma("d"),totalMin:R.min,pausas:R.pausas?Math.round(R.pausas/(PS.pausaDur*60)):0,fonte:m.fonte,calculadoEm:tt}:null;
+    try{await undoable("Carga combinada",async()=>{for(const p of ps){const outros=ps.filter(x=>x.id!==p.id).map(x=>x.numero).join(", "),rec={...p.recurso,regresso:null,...(R.p1.recurso.partida?{partida:R.p1.recurso.partida}:{})};if(af)rec.afetacao=af;else delete rec.afetacao;
+          await savePed(p,{combId:cid,combIdx:ordD.indexOf(p.id)+1,combTot:ps.length,combRota,combAntes:p.combId?p.combAntes||null:{ini:p.previstoInicio,fim:iso(fimPrevisto(p)),cheg:p.chegadaPrevista||null,ft:p.fimTrabalho||null,recurso:p.recurso},
+            previstoInicio:iso(R.ini),previstoFim:iso(R.fim),chegadaPrevista:p.tipo==="maquina"?null:iso(R.fim),fimTrabalho:iso(R.fim),recurso:rec,historico:hist(p,"Carga combinada",`Com ${outros}, já na viatura · ${fmtDT(iso(R.ini))} a ${fmtT(iso(R.fim))}`)});}
+        for(const [x,q] of R.seg)await savePed(x,{...q,historico:hist(x,"Planeamento alterado",`Ajuste depois de combinar ${ps.map(p=>p.numero).join(" + ")}: início ${fmtDT(x.previstoInicio)} → ${fmtDT(q.previstoInicio)}`)});
+        S.modal=null;S.vSel=null;toast(`Carga combinada: ${ps.map(p=>p.numero).join(", ")}. A viatura fica com ${hTxt(R.depois)}.`);});}
+    catch(e){console.error(e);m.busy=false;m.err=errMsg(e);}render();},
+  /* separar no carro: cada carga volta à sua duração, seguidas a partir da mesma hora */
+  async combViaSep(sib){const vid=sib[0].recurso.viaturaId,dia=dayKey(sib[0].previstoInicio),U=viaUnid(vid,dia),iso=t=>new Date(t).toISOString(),L=[...sib].sort((a,b)=>String(a.combAntes.ini).localeCompare(String(b.combAntes.ini)));
+    const ini=Date.parse(sib[0].previstoInicio);let t=ini;const nv=L.map(x=>{const a=x.combAntes,i0=Date.parse(a.ini),dl=t-i0,sh=v=>v?iso(Date.parse(v)+dl):null,q={previstoInicio:iso(t),previstoFim:sh(a.fim),chegadaPrevista:sh(a.cheg),fimTrabalho:sh(a.ft),recurso:a.recurso&&a.recurso.viaturaId===vid?{...a.recurso,motorista:x.recurso.motorista||a.recurso.motorista}:x.recurso};t+=Date.parse(a.fim)-i0;return [x,q];});
+    const seg=viaEncosta(U,new Set([sib[0].combId]),ini,t);
+    await undoable("Carga separada",async()=>{for(const [x,q] of nv)await savePed(x,{...q,combId:null,combIdx:null,combTot:null,combRota:null,combAntes:null,historico:hist(x,"Carga separada",`Deixou de estar combinada com ${sib.filter(y=>y.id!==x.id).map(y=>y.numero).join(", ")}, na mesma viatura`)});
+      for(const [x,q] of seg)await savePed(x,{...q,historico:hist(x,"Planeamento alterado",`Ajuste depois de separar cargas: início ${fmtDT(x.previstoInicio)} → ${fmtDT(q.previstoInicio)}`)});
+      S.vSel=null;toast(`Carga separada: ${L.map(x=>x.numero).join(", ")} continuam na viatura, seguidas.`);});render();},
+  async combSeparar(id){hideCtx();const P=M.ped[id];if(!P||!P.combId||!can.log())return;const sib=combSib(P);
+    if(sib.length>1&&sib.every(x=>vComb(x)&&x.combAntes&&x.recurso.viaturaId===P.recurso.viaturaId&&x.previstoInicio===P.previstoInicio))return A.combViaSep(sib);const ag=sib.filter(x=>[...PLAN,"Em execução","Concluído"].includes(x.estado));
     if(ag.length){toast(`Não é possível separar: ${ag.map(x=>x.numero+" ("+x.estado+")").join(", ")}. Desagende primeiro.`,"bad");return;}
     for(const x of sib)await savePed(x,{combId:null,combIdx:null,combTot:null,combRota:null,historico:hist(x,"Carga separada",`Deixou de estar combinada com ${sib.filter(y=>y.id!==x.id).map(y=>y.numero).join(", ")}`)});
     S.agSel=new Set();toast(`Carga separada: ${sib.map(x=>x.numero).join(", ")} voltaram a ser pedidos independentes.`);render();}, closeBg(a,t,e){if(e.target===t&&_downScrim===t){S.modal=S.modal&&S.modal.ret==="prog"&&S.impProg?{t:"impProg"}:null;render();}},
@@ -4251,6 +4307,12 @@ window.addEventListener("scroll",hideCtx,{passive:true});
 /* Painel "Por agendar": botão direito para combinar ou separar; Ctrl+clique para selecionar */
 document.addEventListener("contextmenu",e=>{const it=e.target.closest&&e.target.closest(".ag-it[data-drag]");if(!it||!can.log())return;e.preventDefault();showCombCtx(e.clientX,e.clientY,it.dataset.drag);});
 document.addEventListener("click",e=>{if(!(e.ctrlKey||e.metaKey))return;const it=e.target.closest&&e.target.closest(".ag-it[data-drag]");if(!it||!can.log()||e.target.closest("button,input,a,select"))return;e.preventDefault();e.stopPropagation();A.agSel(it.dataset.drag);},true);
+/* o mesmo nos cartões das viaturas */
+document.addEventListener("contextmenu",e=>{const it=e.target.closest&&e.target.closest("li[data-vck]");if(!it||!can.log())return;e.preventDefault();const id=it.dataset.vck,P=M.ped[id];if(!P)return;if(!(S.vSel&&S.vSel.ids.has(id)))A.vSel(id);hideCtx();
+  const n=new Set(vSelIds(S.vSel.k).map(x=>M.ped[x].combId||x)).size,d=document.createElement("div");d.className="ctx";d.setAttribute("role","menu");
+  d.innerHTML=`<div class="ctx-h">${esc(P.numero)}<br><b>${esc(destTxt(P))}</b></div>${n>=2?`<button type="button" role="menuitem" data-act="combAbrir" data-a="v">⇄ Combinar carga (${vSelIds(S.vSel.k).length} pedidos)</button>`:`<div class="ctx-h">Selecione outra carga desta viatura para combinar.</div>`}${P.combId?`<button type="button" role="menuitem" class="bad" data-act="combSeparar" data-a="${esc(id)}">Separar carga</button>`:""}`;
+  document.body.appendChild(d);const r=d.getBoundingClientRect();d.style.left=Math.max(8,Math.min(e.clientX,innerWidth-r.width-8))+"px";d.style.top=Math.max(8,Math.min(e.clientY,innerHeight-r.height-8))+"px";ctxEl=d;});
+document.addEventListener("click",e=>{if(!(e.ctrlKey||e.metaKey))return;const it=e.target.closest&&e.target.closest("li[data-vck]");if(!it||!can.log()||e.target.closest("input"))return;e.preventDefault();e.stopPropagation();A.vSel(it.dataset.vck);},true);
 let _cvDone=new Set();
 /* Primeiro acesso: o próprio ativa o seu convite e o servidor valida-o pelo email da sessão (ativar_convite) */
 async function syncConvites(){if(!db||!S.me.id||!COLS.every(c=>S.loaded[c]))return;
