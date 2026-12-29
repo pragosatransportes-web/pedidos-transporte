@@ -478,7 +478,7 @@ body.is-dragging [data-drop]{outline:2px dashed color-mix(in srgb,var(--accent) 
 .ag-it,.ag-grp{border:1px solid var(--line)}
 .ag-it>.ag-pl{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12.5px}.ag-par{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)}.ag-par:focus-visible{outline:2px solid var(--accent)}
 .par-t{width:100%}.par-t .r{text-align:right}.par-t tr.off td{opacity:.6}.par-t input[type=checkbox]{width:18px;height:18px}.par-q{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.par-q input{width:92px;text-align:right}.par-f{font-weight:700}.par-p td{background:color-mix(in srgb,var(--accent) 10%,transparent)}.par-tot{display:flex;flex-wrap:wrap;gap:4px 18px;margin-bottom:8px}
-.par-fq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}.cg-q{display:flex;align-items:center;gap:10px;margin:14px 0 10px;font-size:18px}.cg-q input{width:90px;font-size:22px;font-weight:700;text-align:center;padding:8px}.cg-b{gap:6px;flex-wrap:wrap}.par-f2{grid-column:span 2}.par-fq .fld>span{white-space:nowrap}.nv-dims.nv-d6{grid-template-columns:minmax(0,1fr) minmax(108px,1.6fr) repeat(4,minmax(0,1fr))}@media (max-width:600px){.nv-dims.nv-d6{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.par-fq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}.cg-m{margin:0 0 6px}.cg-t{width:100%}.cg-t input[type=number]{width:84px;text-align:right;font-weight:700;padding:6px 8px}.cg-t .cg-n td{padding-bottom:0;border-bottom:0;font-weight:600}.cg-nt{display:block;min-height:1.4em;margin-top:8px}.cg-e{color:var(--bad);font-weight:600}.drawer:has(.cg-t){width:440px;max-width:94vw}.par-f2{grid-column:span 2}.par-fq .fld>span{white-space:nowrap}.nv-dims.nv-d6{grid-template-columns:minmax(0,1fr) minmax(108px,1.6fr) repeat(4,minmax(0,1fr))}@media (max-width:600px){.nv-dims.nv-d6{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pa-fut{--pc:#0FA3A3;background:color-mix(in srgb,var(--pc) 8%,var(--panel));border-color:color-mix(in srgb,var(--pc) 35%,var(--panel))}
 .pa-hoje{background:var(--panel);border-color:color-mix(in srgb,var(--ink) 28%,var(--panel))}
 .pa-aga{--pa:#F08A24;background:color-mix(in srgb,var(--pa) 15%,var(--panel));border-color:color-mix(in srgb,var(--pa) 50%,var(--panel))}
@@ -1251,8 +1251,15 @@ async function cgMigra(P){if(!cgJuntar(P))return false;const G=cgVelhas(P),pe=G.
     await savePed(P,{...partCampos(P,L,n),...lim,parteGrupo:ag.length?g:null,parteCg:true,parteNC:nc,parteN:null,historico:hist(P,"Cargas reunidas",`${n} de ${nc} cargas por agendar, num só cartão`)});
     for(const x of out)await savePed(x,{arquivado:true,historico:hist(x,"Cargas reunidas","Passou para o cartão único por agendar")});});
   for(let i=0;i<30;i++){const x=S.d.pedidos.find(y=>y.id===P.id);if(x&&!x.cargaTot&&out.every(o=>{const y=S.d.pedidos.find(z=>z.id===o.id);return !y||y.arquivado;})){buildMaps();return true;}await sleep(100);}return false;}
-/* caixa "x de y cargas" ao largar um pedido numa viatura */
-const cgPergunta=P=>!!P&&!P.combId&&partPode(P)&&partCg(P)&&(numOr(P.nCargas)||1)>1;
+/* caixa pequena "Pedido / Levar agora / Fica" ao largar um pedido numa viatura */
+const cgAlvos=P=>P?partAlvos(P).filter(x=>!partCg(x)||(numOr(x.nCargas)||1)>1):[];
+const cgPergunta=(P,auto)=>cgAlvos(P).some(x=>!auto||(!x.combId&&partN(x)>1));
+const cgPar=P=>Object.fromEntries(cgAlvos(P).map(x=>[x.id,partDef(x).map((r,i)=>r.on||partRows(x)[i].q==null?r:{on:true,q:"0"})]));
+const cgQt=(r,x)=>String(x.q??"").trim()===""?r.q:numOr(x.q);
+const cgFica=(r,x)=>{const q=cgQt(r,x);return q==null||q<0||q>r.q+1e-6?"—":qtdUn(r3(r.q-q),r.u);};
+function cgNota(P,par){for(const x of cgAlvos(P)){const c=partCalc(x,par[x.id]);if(c.err)return `<span class="cg-e">${esc(c.err)}</span>`;const pal=c.cg?0:c.lev.reduce((t,l)=>{const y=linQ(l,x);return t+(y&&y.u==="pal"?y.q:0);},0);
+    if(pal>PAL_CARGA)return `<span class="cg-e">São ${pal.toLocaleString("pt-PT")} paletes, mais do que as ${PAL_CARGA} de uma carga.</span>`;if(c.cg&&c.nL>1&&!x.combId)return `Cria ${c.nL} cartões, um por viagem.`;}return "";}
+function cgUpd(el){const m=S.modal;if(!m||m.t!=="cgQ")return;const[id,i]=el.dataset.cgi.split("|"),P=M.ped[m.id],x=M.ped[id];if(!P||!x)return;m.f.par[id][+i].q=el.value;const c=document.getElementById(`cgf_${id}_${i}`);if(c)c.textContent=cgFica(partRows(x)[+i],m.f.par[id][+i]);const n=document.getElementById("cgNota");if(n)n.innerHTML=cgNota(P,m.f.par);}
 /* várias cargas na mesma viatura: viagens seguidas. Da 2.ª em diante, volta vazia da descarga à carga */
 function seqViagens(m,f,k){const t0=Date.parse(fromInput(f.inicio)),fs=fromInput(f.fim),R=m._rota,d1=fs&&Date.parse(fs)>t0?Date.parse(fs)-t0:CFG().duracaoPadraoH*3600000,d=R?(2*(R.d2||0)+(R.tc||0)+(R.td||0))*60000:d1,o=[];
   for(let i=0,t=t0;i<k;i++){const e=t+(i?d:d1);o.push({ini:new Date(t).toISOString(),fim:new Date(e).toISOString()});t=e;}return o;}
@@ -3030,11 +3037,9 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
       ${m.tipo==="aprovar"?fld("modal.f.prioridade","Prioridade",{type:"select",opts:PRIOS})+fld("modal.f.nota","Observação (opcional)",{type:"textarea"})+`<div class="note">Depois de aprovado, o pedido fica “Por agendar”. Pode agendá-lo de seguida.</div>`
       :fld("modal.f.motivo",m.tipo==="rejeitar"?"Motivo da rejeição":"O que deve ser corrigido",{type:"textarea",req:true,rows:4})}${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,
       `<button class="btn" data-act="close">Voltar</button>${m.tipo==="aprovar"?`<button class="btn" data-act="doDecisao" data-a="agendar">Aprovar e agendar</button>`:""}<button class="btn ${L[2]}" data-act="doDecisao">${L[1]}</button>`,true);}
-  if(m.t==="cgQ"){const P=M.ped[m.id];if(!P)return "";const v=M.via[m.vid],y=numOr(P.nCargas)||1,q=numOr(m.f.q)||0,T=P.parteGrupo?partTot(P).find(o=>o.atr>0):null;
-    return wrap(`<h2>Quantas cargas leva ${esc(v?(v.matricula||v.ident):"esta viatura")}?</h2>`,`<p class="muted" style="margin:0">${esc(P.numero)} · ${esc(destTxt(P))} · ${esc(pLin(P).map(linNome).join(" + "))}</p>
-     <div class="cg-q"><input type="number" id="${fid("modal.f.q")}" data-b="modal.f.q" data-rc min="1" max="${y}" step="1" value="${esc(m.f.q)}" aria-label="Número de cargas a atribuir"><b>de ${y} cargas</b></div>
-     ${y<=12?`<div class="row cg-b">${Array.from({length:y},(_,i)=>`<button type="button" class="btn ${q===i+1?"pri":""}" data-act="cgSet" data-a="${i+1}" aria-pressed="${q===i+1}">${i+1===y?`Todas (${y})`:i+1}</button>`).join("")}</div>`:""}
-     <p style="margin:10px 0 0">${q>=1&&q<=y&&q%1===0?`${q===1?"Cria 1 cartão":`Cria ${q} cartões, um por viagem,`} nesta viatura. ${y-q?`${y-q===1?"Fica 1 carga":`Ficam ${y-q} cargas`} num só cartão por agendar.`:"Não fica nada por agendar."}`:`Indique um número entre 1 e ${y}.`}${T?` <span class="muted">Já atribuído: ${esc(partPropTxt(T))}.</span>`:""}</p>${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,`<button class="btn ghost" data-act="cgMais">Mais opções</button><button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="cgOk">Atribuir</button>`);}
+  if(m.t==="cgQ"){const P=M.ped[m.id];if(!P)return "";const v=M.via[m.vid],L=cgAlvos(P),um=L.length===1&&partRows(L[0]).length===1;
+    return wrap(`<h2>${esc(P.numero)} → ${esc(v?(v.matricula||v.ident):"viatura")}</h2>`,`${um?`<p class="muted cg-m">${esc(partRows(L[0])[0].nome)}</p>`:""}<table class="par-t cg-t"><thead><tr><th class="r">Pedido</th><th class="r">Levar agora</th><th class="r">Fica</th></tr></thead><tbody>${L.map(x=>partRows(x).map((r,i)=>{const p=m.f.par[x.id][i],k=`${x.id}|${i}`;
+      return `${um?"":`<tr class="cg-n"><td colspan="3">${esc((L.length>1?numT(x)+" · ":"")+r.nome)}</td></tr>`}<tr>${r.q!=null?`<td class="r num">${esc(qtdUn(r.q,r.u))}</td><td class="r"><input type="number" data-cgi="${esc(k)}" id="${fid("cgi."+k)}" min="0" max="${r.q}" step="${r.cg?1:"any"}" value="${esc(p.q)}" aria-label="Levar agora: ${esc(r.nome)}"></td><td class="r num" id="cgf_${esc(x.id)}_${i}">${esc(cgFica(r,p))}</td>`:`<td class="r">—</td><td class="r"><input type="checkbox" id="${fid(`modal.f.par.${x.id}.${i}.on`)}" data-b="modal.f.par.${x.id}.${i}.on" ${p.on?"checked":""} aria-label="Levar ${esc(r.nome)}"></td><td class="r">${p.on?"—":"fica"}</td>`}</tr>`;}).join("")).join("")}</tbody></table><small id="cgNota" class="cg-nt">${cgNota(P,m.f.par)}</small>${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,`<button class="btn ghost" data-act="cgMais">Mais opções</button><button class="btn" data-act="cgTudo">Levar tudo</button><button class="btn pri" data-act="cgOk">Atribuir</button>`);}
   if(m.t==="partCor"){const V=partPool(P);if(!m.f.par)m.f.par=partRows(V.pool).map((r,i)=>V.cg?{on:true,q:String(numOr(P.nCargas)||1)}:(()=>{const l=pLin(P).find(x=>x.lk&&x.lk===pLin(V.pool)[i].lk)||(V.pe?null:pLin(P)[i]);const x=l&&linQ(l,P);return{on:!!l,q:x?String(x.q):""};})());
     return wrap(`<h2>Corrigir quantidades · ${esc(numT(P))}</h2>`,`<p class="muted" style="margin:0">${esc(destTxt(P))} · ${esc(recursoTxt(P))} · ${fmtDT(P.previstoInicio)}</p><div class="note" style="margin:10px 0">Indique o que o carro levou de facto. A diferença volta ao cartão por agendar deste pedido${V.pe?", ou sai dele se levou mais":""}.</div>${partTabela(V.pool,m.f.par,"modal.f.par",["Total em aberto","Levou","Fica por agendar"])}${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,`<button class="btn" data-act="ped" data-a="${P.id}">Voltar</button><button class="btn pri" data-act="partCorOk">Guardar quantidades</button>`);}
   if(m.t==="agendar")return wrap(`<h2>${P.estado===EST_PRE?"Pré-planeamento":P.estado===EST_APR?"Alterar planeamento em aprovação":P.estado==="Agendado"?"Alterar planeamento aprovado":"Pré-planear"} ${esc(P.numero)}</h2>`,agendarBody(P,m),`${m.err?`<div class="note bad" role="alert" style="flex:1 1 220px;margin:0;text-align:left">${esc(m.err)}</div>`:""}<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="doAgendar">${PLAN.includes(P.estado)?"Guardar alterações":"Agendar transporte"}</button>`);
@@ -3502,15 +3507,16 @@ const A={
     ok.forEach(p=>sel.delete(p.id));render();
     const el=$("#toast");if(el)el.innerHTML=`<div class="toast ${parou?"bad":""}" role="status">${esc(`${ok.length} pedido(s) → ${quem}, encadeados${parou?`. Parou em ${numT(parou)}: complete a janela aberta; os restantes continuam selecionados.`:"."}`)}</div>`;
     if(ok.length)undoToast();},
-  cgSet(n){const m=S.modal;if(!m||m.t!=="cgQ")return;m.f.q=String(n);m.err="";render();},
-  async cgOk(){const m=S.modal;if(!m||m.t!=="cgQ")return;const P=M.ped[m.id],y=P?numOr(P.nCargas)||1:0,q=numOr(m.f.q);if(!P||!partPend(P)){m.err="Este pedido já foi agendado por outra pessoa.";return render();}
-    if(!(q>=1&&q<=y)||q%1){m.err=`Indique um número entre 1 e ${y}.`;return render();}S.modal=null;render();await A.atribRapido(m.id,m.vid,{depois:m.depois,qtd:q});},
-  cgMais(){const m=S.modal;if(!m||m.t!=="cgQ")return;const q=m.f.q;A.assignTo(m.id,m.vid);if(S.modal&&S.modal.t==="agendar"){S.modal.f.par={[m.id]:[{on:true,q}]};render();}},
+  cgTudo(){const m=S.modal;if(!m||m.t!=="cgQ")return;cgAlvos(M.ped[m.id]).forEach(x=>{m.f.par[x.id]=partRows(x).map(r=>({on:true,q:r.q!=null?String(r.q):""}));});m.err="";render();},
+  async cgOk(){const m=S.modal;if(!m||m.t!=="cgQ")return;const P=M.ped[m.id];if(!P||!partPend(P)){m.err="Este pedido já foi agendado por outra pessoa.";return render();}
+    for(const x of cgAlvos(P)){const c=partCalc(x,m.f.par[x.id]);if(c.err||!c.lev.length){m.err=c.err||(m.f.par&&cgAlvos(P).length>1?`${numT(x)}: não leva nada.`:"Indique o que leva esta viatura.");return render();}}
+    S.modal=null;render();await A.atribRapido(m.id,m.vid,{depois:m.depois,par:m.f.par});},
+  cgMais(){const m=S.modal;if(!m||m.t!=="cgQ")return;const par=m.f.par;A.assignTo(m.id,m.vid);if(S.modal&&S.modal.t==="agendar"){S.modal.f.par=par;render();}},
   async atribRapido(pid,vid,opt={}){let P=M.ped[pid];if(!P||!can.log())return;
-    if(!S._rapido&&!opt.qtd){if(cgJuntar(P)&&await cgMigra(P))P=M.ped[pid];if(cgPergunta(P)){S.modal={t:"cgQ",id:pid,vid,depois:opt.depois||0,f:{q:"1"}};render();return;}}
+    if(!S._rapido&&!opt.par){if(cgJuntar(P)&&await cgMigra(P))P=M.ped[pid];if(partPend(P)&&cgPergunta(P,opt.auto)){S.modal={t:"cgQ",id:pid,vid,depois:opt.depois||0,f:{par:cgPar(P)}};render();return;}}
     if(![...["Aprovado","Por agendar"],EST_PRE].includes(P.estado)||S._rapido)return A.assignTo(pid,vid);
     S._rapido=true;
-    try{A.assignTo(pid,vid);const m=S.modal;if(!m||m.t!=="agendar"||m.id!==pid)return;m.auto=true;if(opt.qtd)m.f.par={[pid]:[{on:true,q:String(opt.qtd)}]};const resto=pedMulti(P)?pedResto(P,pedDiaCons(P,m.f.dia)).map(r=>diasTxt(r.a,r.b)).join(" e "):"";
+    try{A.assignTo(pid,vid);const m=S.modal;if(!m||m.t!=="agendar"||m.id!==pid)return;m.auto=true;if(opt.par)m.f.par=opt.par;const nLev=opt.par&&opt.par[pid]&&partCg(P)?numOr(opt.par[pid][0].q)||0:0,nPed=numOr(P.nCargas)||1;const resto=pedMulti(P)?pedResto(P,pedDiaCons(P,m.f.dia)).map(r=>diasTxt(r.a,r.b)).join(" e "):"";
       const dia=dayKey(fromInput(m.f.inicio)||S.f.ag.data+"T07:00");
       const fila=scope().filter(x=>x.id!==pid&&!(P.combId&&x.combId===P.combId)&&x.recurso&&x.recurso.viaturaId===vid&&[...PLAN,"Em execução"].includes(x.estado)&&x.previstoInicio&&dayKey(x.previstoInicio)===dia);
       let encad=false;
@@ -3521,11 +3527,11 @@ const A={
       /* espera pela rota da estrada (até 2,5 s); sem resposta usa a estimativa em linha reta */
       for(let i=0;i<10&&S.modal===m&&m._rota&&m._rota.fonte!=="osrm";i++){await sleep(250);calc();}calc();
       if(S.modal!==m)return;
-      if(!opt.auto&&!opt.qtd&&partAlvos(P).some(x=>!(CG_T.includes(x.tipo)&&(numOr(x.nCargas)||1)<2))){m.auto=false;render();return;}
+      if(!opt.auto&&!opt.par&&partAlvos(P).some(x=>!(CG_T.includes(x.tipo)&&(numOr(x.nCargas)||1)<2))){m.auto=false;render();return;}
       const v=M.via[vid];const quem=v?(v.matricula||v.ident):"viatura";
       await A.doAgendar();
       if(S.modal===m){m.auto=false;m.err=m.err||"Faltam dados para agendar automaticamente. Complete e grave.";faltaRender();return;}
-      const Q=M.ped[pid]||P;const lab=`${opt.qtd?`${P.numero}: ${opt.qtd} de ${numOr(P.nCargas)||1} carga(s)`:numT(Q)} → ${quem}${encad?" (no fim da fila)":""}${resto?`. Continuam por agendar: ${resto}`:""}`;
+      const Q=M.ped[pid]||P;const lab=`${nLev?`${P.numero}: ${nLev} de ${nPed} carga(s)`:numT(Q)} → ${quem}${encad?" (no fim da fila)":""}${resto?`. Continuam por agendar: ${resto}`:""}`;
       const el=$("#toast");if(el){el.innerHTML=`<div class="toast" role="status">${esc(lab)} <button class="btn sm" data-act="agendar" data-a="${esc(pid)}" style="margin-left:10px">Ajustar</button></div>`;}
       undoToast();}
     finally{S._rapido=false;}},
@@ -4387,7 +4393,9 @@ document.addEventListener("drop",()=>cmpLimpar(),true);
 document.addEventListener("dragend",e=>{ordClr();cmpLimpar();document.querySelectorAll(".dragging,.drop-over").forEach(x=>x.classList.remove("dragging","drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;});
 document.addEventListener("dragover",e=>{const oa=ordAlvo(e);ordClr();if(oa){e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(x){}document.querySelectorAll(".drop-over").forEach(x=>x.classList.remove("drop-over"));oa.li.classList.add(oa.depois?"ord-depois":"ord-antes");return;}const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t||!_dragPid)return;e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(x){}document.querySelectorAll(".drop-over").forEach(x=>{if(x!==t)x.classList.remove("drop-over");});t.classList.add("drop-over");});
 document.addEventListener("dragleave",e=>{const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(t&&!t.contains(e.relatedTarget))t.classList.remove("drop-over");});
-document.addEventListener("keydown",e=>{if(e.key==="Enter"&&S.modal&&S.modal.t==="cgQ"&&e.target&&e.target.dataset&&e.target.dataset.b==="modal.f.q"){e.preventDefault();S.modal.f.q=e.target.value;A.cgOk();}});
+document.addEventListener("input",e=>{if(e.target.dataset&&e.target.dataset.cgi)cgUpd(e.target);});
+document.addEventListener("focusin",e=>{if(e.target.dataset&&e.target.dataset.cgi)e.target.select();});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset&&e.target.dataset.cgi){e.preventDefault();cgUpd(e.target);A.cgOk();}});
 document.addEventListener("drop",e=>{const oa=ordAlvo(e);ordClr();if(oa){e.preventDefault();const pid=_dragPid;document.querySelectorAll(".drop-over").forEach(x=>x.classList.remove("drop-over"));document.body.classList.remove("is-dragging");_dragPid=null;A.reordenar(pid,oa.li.dataset.ordp,oa.depois);return;}const t=e.target.closest&&e.target.closest("[data-drop],[data-dropback]");if(!t)return;e.preventDefault();let pid=_dragPid;try{pid=e.dataTransfer.getData("text/plain")||pid;}catch(x){}t.classList.remove("drop-over");document.body.classList.remove("is-dragging");_dragPid=null;if(pid){if(t.dataset.dropback)A.desagendar(pid);else if(e.shiftKey)A.assignTo(pid,t.dataset.drop);else A.atribVarios(pid,t.dataset.drop);}});
 document.addEventListener("focusout",e=>{const t=e.target;if(t&&t._pend){t._pend=false;setTimeout(render,180);}});
 document.addEventListener("change",e=>{const t=e.target;if(!(t.dataset&&t.dataset.pcgo))return;const el=t.value&&document.getElementById(t.value);
