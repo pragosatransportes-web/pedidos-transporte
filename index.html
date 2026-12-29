@@ -2357,7 +2357,7 @@ const subServ=vid=>S.d.pedidos.filter(p=>emViatura(p)&&p.recurso.viaturaId===vid
 const subK=x=>[x.equipamentoId,x.eixos||"",x.serv||""].join("|");
 const subCarrosTxt=c=>[...groupBy((c.carros||[]).filter(x=>x.ativo!==false),subK)].map(([k,L])=>`${L.length} × ${eqName(L[0].equipamentoId)}${L[0].eixos?` ${L[0].eixos} eixos`:""} (${servNome(L[0].serv)||"área por indicar"})`).join(" · ");
 function subForm(m){const F=m.f,st=S.cl.st;const trs=S.d.transportadoras.filter(t=>t.ativo!==false||t.id===F.trId).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt"));
-  const eqO=[["","Selecione"]].concat(eqs("",true).filter(e=>e.id!=="porta-maquinas"||F.linhas.some(l=>l.eq===e.id)).map(e=>[e.id,`${M.cat[e.categoriaId]?.nome||""} · ${e.nome}`]));
+  const eqO=[["","Selecione"]].concat(eqs("",true).map(e=>[e.id,`${M.cat[e.categoriaId]?.nome||""} · ${e.nome}`]));
   const L=subAtivos().filter(c=>c.a>=todayKey()&&c.id!==m.id);
   return `${st==="ok"?"":`<div class="note" style="margin:0 0 8px">${st==="load"?"A ler a lista de transportadores…":`${st==="err"?esc(S.cl.err)+" ":""}Para ver a lista completa de transportadores, ligue com a conta <b>Logística</b> da app Compras ↔ Logística. Fica ligado neste browser.<div class="grid g2" style="margin-top:6px">${fld("modal.f.clPw","Password da conta Logística (Compras)",{type:"password"})}<div class="fld"><span>&nbsp;</span><button type="button" class="btn" data-act="clEntrar">Ligar à lista</button></div></div>`}</div>`}
   ${fld("modal.f.trId","Transportador",{type:"select",req:true,opts:[["","Selecione"]].concat(trs.map(t=>[t.id,t.nome]),clTrOpts(trs).map(x=>[x[0],x[1].replace(" · da tabela de preços","")]))})}
