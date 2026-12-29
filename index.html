@@ -4252,7 +4252,8 @@ function scrKey(el){const cls=typeof el.className==="string"?el.className.trim()
   const sel=el.id?"#"+CSS.escape(el.id):el.tagName.toLowerCase()+cls.map(c=>"."+CSS.escape(c)).join("");const raiz=el.closest("#modal")?"#modal ":"#app ";return {sel:raiz+sel,mod:raiz==="#modal ",i:[...document.querySelectorAll(raiz+sel)].indexOf(el)};}
 /* janela desenhada da última vez: a posição das listas dentro de uma janela só se repõe enquanto for a mesma janela */
 let _modDes=null;
-function doRender(){const _sx=window.scrollX,_sy=window.scrollY;const _snaps=[..._scrEls].filter(e=>e.isConnected&&(e.scrollTop||e.scrollLeft)).map(e=>({...scrKey(e),t:e.scrollTop,l:e.scrollLeft}));_scrEls=new Set();const _mesma=_modDes===S.modal;_modDes=S.modal;
+/* antes de haver sessão, o ecrã é o de entrada (supa.js): nenhum redesenho o pode substituir */
+function doRender(){if(S.boot==="loading")return;const _sx=window.scrollX,_sy=window.scrollY;const _snaps=[..._scrEls].filter(e=>e.isConnected&&(e.scrollTop||e.scrollLeft)).map(e=>({...scrKey(e),t:e.scrollTop,l:e.scrollLeft}));_scrEls=new Set();const _mesma=_modDes===S.modal;_modDes=S.modal;
   try{doRender0();}finally{_snaps.forEach(x=>{if(x.i<0||(x.mod&&!_mesma))return;const el=document.querySelectorAll(x.sel)[x.i];if(el){el.scrollTop=x.t;el.scrollLeft=x.l;_scrEls.add(el);}});if(window._saltou)window._saltou=false;else if(window.scrollX!==_sx||window.scrollY!==_sy)window.scrollTo(_sx,_sy);}}
 function doRender0(){buildMaps();const ae=document.activeElement;if(ae&&ae.classList&&ae.classList.contains("cbx-in")&&ae.id){_cbxKeep={id:ae.id,v:ae.value,q:ae.value,open:!!(_cbx&&_cbx.inp===ae)};}cbxClose();const id=ae&&ae.id;let s0=null,s1=null;try{s0=ae.selectionStart;s1=ae.selectionEnd;}catch(e){}
   const mb=document.querySelector(".mbody");const mst=mb?mb.scrollTop:0;
