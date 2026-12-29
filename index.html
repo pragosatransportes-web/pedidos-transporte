@@ -875,7 +875,7 @@ function placePlan(){planPrepara();const slot=document.getElementById("planSlot"
 const PLAN_PEND=["Aprovado","Por agendar"];
 function planDados(){const pt=x=>x?{lat:x.lat,lon:x.lon}:null,hj=todayKey(),dt=(v,sem)=>v?(sem?toInput(v).slice(0,10):toInput(v)):"";
   const mq=S.d.pedidos.filter(p=>p.tipo==="maquina"&&!p.arquivado&&PLAN_PEND.includes(p.estado)&&(p.maquinas||[]).length);
-  const peds=mq.map(p=>({id:p.id,num:p.numero||"",comb:p.combId||"",nums:p.maquinas.map(m=>m.num),nomes:p.maquinas.map(m=>m.label||String(m.num)),orig:locTxt(p,"c")||p.coordCarga||"",dest:locTxt(p,"d")||p.coordDescarga||"",o:pt(ptLoc(p.localCarga,p.coordCarga)),d:pt(ptLoc(p.localDescarga,p.coordDescarga)),
+  const peds=mq.map(p=>({id:p.id,num:p.numero||"",comb:p.combId||"",nums:p.maquinas.map(m=>m.num),nomes:p.maquinas.map(m=>maqDesc(m)||String(m.num)),dup:(a=>a?numT(a):"")(maqDupDe(p)),orig:locTxt(p,"c")||p.coordCarga||"",dest:locTxt(p,"d")||p.coordDescarga||"",o:pt(ptLoc(p.localCarga,p.coordCarga)),d:pt(ptLoc(p.localDescarga,p.coordDescarga)),
     disp:dt(p.maqDisp,false),ent:dt(p.pretendidaEm,p.pretendidaSemHora),urg:p.prioridade==="urgente",semDest:!!p.destinoPendente,obra:M.obra[p.obraId]?`${M.obra[p.obraId].codigo} · ${M.obra[p.obraId].nome}`:""})).sort((a,b)=>(a.ent||"9")<(b.ent||"9")?-1:1);
   const ocup={},vis=new Set();S.d.pedidos.forEach(p=>{const v=String(p.recurso?.viaturaId||"");if(!v.startsWith("pm:")||p.arquivado||!p.previstoInicio||![...PLAN,"Em execução"].includes(p.estado))return;const c=p.combId?p.combId+v:"";if(c&&vis.has(c))return;if(c)vis.add(c);
     const ds=diasDoPedido(p),o=ocup[v.slice(3)]=ocup[v.slice(3)]||{};ds.forEach(k=>{if(k<hj)return;const min=ds.length>1?780:Math.max(30,Math.round(((fimPrevisto(p)||0)-Date.parse(p.previstoInicio))/60000)||0);o[k]=Math.min(780,(o[k]||0)+min);});});
@@ -1484,7 +1484,7 @@ function chipAtr(p){return emAtraso(p)?` <span class="chip c-bad">Em atraso</spa
 function combSib(p){return p&&p.combId?S.d.pedidos.filter(x=>x.combId===p.combId).sort((a,b)=>(a.combIdx||0)-(b.combIdx||0)):[];}
 function chipComb(p,curto){if(!p||!p.combId)return "";const o=combSib(p).filter(x=>x.id!==p.id).map(x=>x.numero).join(", ");
   return ` <span class="chip c-comb" title="Carga combinada${o?" com "+esc(o):""}">⇄ ${curto?"":"Carga combinada · "}${p.combIdx||"?"}${curto?"/":" de "}${p.combTot||"?"}</span>`;}
-function chipX(p){return chipAtr(p)+chipComb(p)+(p.destinoPendente?' <span class="chip c-warn">Destino pendente (RC)</span>':"");}
+function chipX(p){return chipAtr(p)+chipDup(p)+chipComb(p)+(p.destinoPendente?' <span class="chip c-warn">Destino pendente (RC)</span>':"");}
 /* Combinar cargas no plano: seleção no painel "Por agendar" e rota sugerida (cargas primeiro, depois descargas) */
 function agSelBar(porAg){if(!can.log())return "";const vis=new Set(porAg.map(p=>p.id));S.agSel=S.agSel||new Set();[...S.agSel].forEach(id=>{if(!vis.has(id))S.agSel.delete(id);});const n=S.agSel.size;
   return n?`<div class="ag-selbar"><b>${n} selecionado(s)</b><button class="btn sm pri" data-act="combAbrir" ${n<2?"disabled":""}>⇄ Combinar carga</button><button class="btn sm ghost" data-act="agSelClr">Limpar</button>${n>1?`<small class="muted" style="flex-basis:100%">Arraste um dos selecionados para um carro para os agendar todos, seguidos.</small>`:""}</div>`:`<p class="muted" style="font-size:12px;margin:0 0 6px">Selecione 2 ou mais cartões (caixa ou Ctrl+clique) para os arrastar juntos para um carro ou combinar a carga (botão direito).</p>`;}
@@ -1987,7 +1987,7 @@ async function guardarPed(submeter,opt={}){const F=S.form;F.err="";const t=F.tip
     if(t!=="viatura")need(F.pretendidaEm,janT({tipo:t})?"entregar até":"data");
     if(miss.length){F.err="Para submeter falta preencher: "+miss.join(", ")+".";return faltaRender();}}
   /* barreira contra repetidos / correções na criação manual */
-  if(!F.id&&!F._ipd&&!opt.dupOk){const q=qDeForm(F);const ms=pedSemelhantes(q);if(ms.length){S.modal={t:"pedDup",sub:!!submeter,opt:{...opt},ms:ms.map(m=>({id:m.p.id,nivel:m.nivel,dif:m.dif}))};render();return;}}
+  if(!F.id&&!opt.dupOk&&(!F._ipd||F.tipo==="maquina"&&!((S.d.importacoes||[]).find(i=>i.id===F._ipd)||{}).naoRep)){const q=qDeForm(F);const ms=pedSemelhantes(q);if(ms.length){S.modal={t:"pedDup",sub:!!submeter,opt:{...opt},ms:ms.map(m=>({id:m.p.id,nivel:m.nivel,dif:m.dif}))};render();return;}}
   // linhas extra (validação)
   if(submeter&&(!F.id||(t==="viatura"&&vMulti(F)))){const miss=[];
     if(t==="viatura")F.vExtra.forEach((L,i)=>{const n=`viatura ${i+2}`;if(!L.categoriaId||!L.equipamentoId)miss.push(`${n}: tipo e viatura`);if(varObrig(L.equipamentoId)&&!L.variante)miss.push(`${n}: variante`);if(!L.ini_d||!L.fim_d)miss.push(`${n}: datas`);});
@@ -4279,18 +4279,40 @@ function cmpPed(q,p){
   if(q.tipo!=="viatura"&&difLocal(q.orig,p.localCarga))dif.push(`origem: ${p.localCarga||"—"} → ${q.orig}`);
   if(difLocal(q.dest,p.localDescarga))dif.push(`destino: ${p.localDescarga||"—"} → ${q.dest}`);
   return {p,nivel:dif.length?"correcao":"repetido",dif};}
-function pedSemelhantes(q,excluir){if(!q.obraId||!q.data||!q.tipo)return[];const ex=excluir||new Set();
+/* ===== MÁQUINAS REPETIDAS: a mesma máquina, da mesma origem para o mesmo destino, em pedidos próximos =====
+   Não depende da obra (há locais escritos à mão, sem obra). A viagem de volta (origem e destino trocados) não é repetição. */
+const MAQ_DUP_DIAS=14;
+function maqMesmoSitio(a,b,q){const ca=parseCoords(q==="c"?a.coordCarga:a.coordDescarga),cb=parseCoords(q==="c"?b.coordCarga:b.coordDescarga);if(ca&&cb)return haversine(ca,cb)<.7;
+  const t=x=>String((q==="c"?x.localCarga:x.localDescarga)||"").trim(),n=x=>locPal(x);if(!t(a)||!t(b)||t(a)==="PENDENTE RC"||t(b)==="PENDENTE RC")return false;return n(t(a))===n(t(b))||n(locTxt(a,q))===n(locTxt(b,q));}
+const maqDia=p=>{const d=p.pretendidaEm||p.periodoInicio||p.previstoInicio;return d?dayKey(d):"";};
+const maqPerto=(a,b)=>!a||!b||Math.abs(Date.parse(a)-Date.parse(b))<=MAQ_DUP_DIAS*864e5;
+/* L: pedidos a criar {nums,localCarga,coordCarga,localDescarga,coordDescarga,dia} */
+function maqSemelhantes(L,ex){const out=new Map();S.d.pedidos.forEach(p=>{if(p.tipo!=="maquina"||p.arquivado||ex.has(p.id)||["Cancelado","Rejeitado"].includes(p.estado))return;const ns=(p.maquinas||[]).map(m=>String(m.num));
+    L.forEach(q=>{const com=q.nums.filter(n=>ns.includes(String(n)));if(!com.length)return;const o=maqMesmoSitio(q,p,"c"),d=maqMesmoSitio(q,p,"d"),dp=maqDia(p);
+      if(o&&d&&maqPerto(q.dia,dp))out.set(p.id,{p,nivel:"repetido",dif:q.dia&&dp&&q.dia!==dp?[`data ${fmtD(dp)} → ${fmtD(q.dia)}`]:[]});
+      else if((o||d)&&q.dia&&q.dia===dp&&!out.has(p.id))out.set(p.id,{p,nivel:"correcao",dif:[o?`destino: ${locTxt(p,"d")||"—"} → ${q.localDescarga||"—"}`:`origem: ${locTxt(p,"c")||"—"} → ${q.localCarga||"—"}`]});});});
+  return [...out.values()].sort((a,b)=>(a.nivel==="repetido"?0:1)-(b.nivel==="repetido"?0:1));}
+/* pedido ainda por fazer que repete outro mais antigo: devolve o mais antigo */
+let _mdup={};
+function maqDupDe(p){if(p.tipo!=="maquina")return null;if(_mdup.p!==S.d.pedidos){const m=new Map(),by=new Map();S.d.pedidos.filter(x=>x.tipo==="maquina"&&!x.arquivado&&!FINAIS.includes(x.estado)&&x.estado!=="Rascunho").sort((a,b)=>String(a.numero||"").localeCompare(String(b.numero||""),"pt",{numeric:true})||String(a.criadoEm||"").localeCompare(String(b.criadoEm||""))).forEach(x=>{
+      const ns=(x.maquinas||[]).map(y=>String(y.num));for(const n of ns){const a=(by.get(n)||[]).find(y=>maqPerto(maqDia(x),maqDia(y))&&maqMesmoSitio(x,y,"c")&&maqMesmoSitio(x,y,"d"));if(a){m.set(x.id,a.id);break;}}
+      ns.forEach(n=>{if(!by.has(n))by.set(n,[]);by.get(n).push(x);});});_mdup={p:S.d.pedidos,m};}
+  const id=_mdup.m.get(p.id);return id&&["Aprovado","Por agendar","Pendente de aprovação",...PLAN].includes(p.estado)?M.ped[id]||null:null;}
+const chipDup=p=>{const a=maqDupDe(p);return a?` <span class="chip c-warn" style="display:inline-block;white-space:normal;border-radius:9px;line-height:1.25" title="A mesma máquina, com a mesma origem e o mesmo destino, já está no ${esc(numT(a))}. Se for engano, cancele um dos dois.">Repetido do <span style="white-space:nowrap">${esc(numT(a).replace(/^PT\d{4}-/,"nº "))}</span></span>`:"";};
+function pedSemelhantes(q,excluir){if(q.mv&&q.mv.length)return maqSemelhantes(q.mv,excluir||new Set());if(!q.obraId||!q.data||!q.tipo)return[];const ex=excluir||new Set();
   return scope().filter(p=>!ex.has(p.id)&&p.obraId===q.obraId&&p.tipo===q.tipo&&!["Cancelado","Rejeitado","Anulado"].includes(p.estado)&&[p.pretendidaEm,p.periodoInicio].filter(Boolean).some(d=>dayKey(d)===q.data)).map(p=>cmpPed(q,p)).filter(Boolean).sort((a,b)=>(a.nivel==="repetido"?0:1)-(b.nivel==="repetido"?0:1));}
-const qDeImp=x=>{const o=ipdObra(x);const ms=x.materiais||[];return {obraId:o&&o.id,data:x.data,tipo:x.tipo,hora:x.hora||"",mats:ms.map(m=>m.material||""),qtds:ms.flatMap(m=>_num(m.qtdTxt)),qtdTxt:ms.map(ipdQtd).filter(Boolean).join(", "),orig:x.origem||"",dest:x.destino||""};};
+const qDeImp=x=>{const o=ipdObra(x);const ms=x.materiais||[];const nm=x.tipo==="maquina"?[...new Set(ms.flatMap(m=>String(m.material||"").match(/\b\d{4,6}\b/g)||[]))].filter(n=>maqBy(n)):[];
+  const lo=t=>{const c=t&&locCriado(t);return{t:c&&c.t||t||"",c:c&&c.c||""};},lc=nm.length?lo(x.origem):null,ld=nm.length?lo(x.destino):null;return {mv:nm.length?[{nums:nm,localCarga:lc.t,coordCarga:lc.c,localDescarga:ld.t,coordDescarga:ld.c,dia:x.data||""}]:null,obraId:o&&o.id,data:x.data,tipo:x.tipo,hora:x.hora||"",mats:ms.map(m=>m.material||""),qtds:ms.flatMap(m=>_num(m.qtdTxt)),qtdTxt:ms.map(ipdQtd).filter(Boolean).join(", "),orig:x.origem||"",dest:x.destino||""};};
 function ipdRepImp(x){const k=ipdSoft(x),t0=x.importadoEm||"9999";return (S.d.importacoes||[]).filter(y=>y.id!==x.id&&(y.importadoEm||"")<t0&&ipdSoft(y)===k).map(y=>{const dif=[];if(x.hora&&y.hora&&x.hora!==y.hora)dif.push(`hora ${y.hora} → ${x.hora}`);
   const qa=(y.materiais||[]).map(ipdQtd).join(", "),qb=(x.materiais||[]).map(ipdQtd).join(", ");if(qa!==qb)dif.push(`quantidade ${qa||"—"} → ${qb||"—"}`);
   if(difLocal(x.origem,y.origem))dif.push(`origem: ${y.origem} → ${x.origem}`);if(difLocal(x.destino,y.destino))dif.push(`destino: ${y.destino} → ${x.destino}`);return {y,nivel:dif.length?"correcao":"repetido",dif};});}
 function qDeForm(F){const t=F.tipo;const d=t==="viatura"?(F.periodoInicio||""):(F.pretendidaEm||F.periodoInicio||"");
   const mats=t==="maquina"?(F.maquinas||[]).map(String):t==="massas"?[F.mOp||"massas"]:[F.cDesc,...(F.mExtra||[]).map(L=>L.cDesc)].filter(Boolean);
   const qt=t==="massas"?String(F.mTon||""):"";
-  return {obraId:t==="cisterna"?null:F.obraId,data:String(d).slice(0,10),tipo:t,hora:F.pretendidaSemHora?"":String(d).slice(11,16),eq:F.equipamentoId||"",mats,qtds:_num(qt),qtdTxt:qt?qt+" t":"",orig:F.localCarga||"",dest:F.localDescarga||""};}
+  const mv=t!=="maquina"||!(F.maquinas||[]).length?null:F.maqModo==="por"&&!F.id?F.maquinas.map(n=>{const l=(F.maqLoc||{})[n]||{};return{nums:[String(n)],localCarga:l.o||F.localCarga||"",coordCarga:l.oc||"",localDescarga:l.d||F.localDescarga||"",coordDescarga:l.dc||"",dia:String(d).slice(0,10)};}):[{nums:F.maquinas.map(String),localCarga:F.localCarga||"",coordCarga:F.coordCarga||"",localDescarga:F.localDescarga||"",coordDescarga:F.coordDescarga||"",dia:String(d).slice(0,10)}];
+  return {mv,obraId:t==="cisterna"?null:F.obraId,data:String(d).slice(0,10),tipo:t,hora:F.pretendidaSemHora?"":String(d).slice(11,16),eq:F.equipamentoId||"",mats,qtds:_num(qt),qtdTxt:qt?qt+" t":"",orig:F.localCarga||"",dest:F.localDescarga||""};}
 function ipdRepPed(x){if(!x.tipo||!x.data)return[];
-  const lote=new Set((x.pedidos||[]).map(q=>q.id));(S.d.importacoes||[]).forEach(y=>{if(y.importadoEm&&y.importadoEm===x.importadoEm)(y.pedidos||[]).forEach(q=>lote.add(q.id));});
+  const lote=new Set((x.pedidos||[]).map(q=>q.id));if(x.tipo!=="maquina")(S.d.importacoes||[]).forEach(y=>{if(y.importadoEm&&y.importadoEm===x.importadoEm)(y.pedidos||[]).forEach(q=>lote.add(q.id));});
   return pedSemelhantes(qDeImp(x),lote);}
 /* → null | {nivel:"repetido"|"correcao", ped:[{p,nivel,dif}], imp:[{y,nivel,dif}]} */
 function ipdRep(x){if(x.naoRep)return null;const imp=ipdRepImp(x),ped=ipdRepPed(x);if(!imp.length&&!ped.length)return null;
@@ -4385,8 +4407,8 @@ function vImportar(){if(!can.log())return denied();const all=S.d.importacoes||[]
       :`<div class="empty">${all.length?"Nada nesta lista.":"Ainda não importou nenhuma tabela. Use <b>Carregar Excel</b> ou <b>Colar tabela</b>."}</div>`}`;}
 function ipdModal(m,wrap){
   if(m.t==="pedDup"){const temRep=m.ms.some(z=>z.nivel==="repetido");
-    return wrap(`<h2>${temRep?"Este pedido parece repetido":"Este pedido parece uma correção"}</h2>`,`<p style="margin-top:0">Já existe${m.ms.length>1?"m":""} pedido${m.ms.length>1?"s":""} para a mesma obra, o mesmo dia e o mesmo tipo de transporte${temRep?"":", mas com diferenças"}:</p>
-      <div class="tw"><table><thead><tr><th>Pedido</th><th>Estado</th><th>Carga</th><th>Avaliação</th><th></th></tr></thead><tbody>${m.ms.map(z=>{const p=M.ped[z.id]||{};return `<tr><td><b>${esc(p.numero||"—")}</b><br><small>${esc(fmtDT(p.pretendidaEm||p.periodoInicio))}</small></td><td>${esc(p.estado||"")}</td><td><small>${esc((p.carga&&p.carga.descricao)||(p.maquinas||[]).join(", ")||M.eq[p.equipamentoId]?.nome||"")}</small></td><td>${z.nivel==="repetido"?'<span class="chip c-warn">Igual</span>':`<span class="chip c-info">Correção?</span><br><small>${esc(z.dif.join(" · "))}</small>`}</td><td><button class="btn sm" data-act="dupAbrir" data-a="${esc(z.id)}">${z.nivel==="repetido"?"Abrir":"Abrir e corrigir"}</button></td></tr>`;}).join("")}</tbody></table></div>
+    return wrap(`<h2>${temRep?"Este pedido parece repetido":"Este pedido parece uma correção"}</h2>`,`<p style="margin-top:0">Já existe${m.ms.length>1?"m":""} pedido${m.ms.length>1?"s":""} para ${m.ms.some(z=>(M.ped[z.id]||{}).tipo==="maquina")?"a mesma máquina":"a mesma obra, o mesmo dia e o mesmo tipo de transporte"}${temRep?"":", mas com diferenças"}:</p>
+      <div class="tw"><table><thead><tr><th>Pedido</th><th>Estado</th><th>Carga</th><th>Avaliação</th><th></th></tr></thead><tbody>${m.ms.map(z=>{const p=M.ped[z.id]||{};return `<tr><td><b>${esc(p.numero||"—")}</b><br><small>${esc(fmtDT(p.pretendidaEm||p.periodoInicio))}</small></td><td>${esc(p.estado||"")}</td><td><small>${esc((p.carga&&p.carga.descricao)||(p.tipo==="maquina"?`${matDesc(p)} · ${locTxt(p,"c")||"—"} → ${locTxt(p,"d")||"—"}`:"")||M.eq[p.equipamentoId]?.nome||"")}</small></td><td>${z.nivel==="repetido"?'<span class="chip c-warn">Igual</span>':`<span class="chip c-info">Correção?</span><br><small>${esc(z.dif.join(" · "))}</small>`}</td><td><button class="btn sm" data-act="dupAbrir" data-a="${esc(z.id)}">${z.nivel==="repetido"?"Abrir":"Abrir e corrigir"}</button></td></tr>`;}).join("")}</tbody></table></div>
       <p class="muted">${temRep?"Se for o mesmo pedido, não crie outro: abra o existente.":"Se for uma correção, abra o pedido existente e altere-o em vez de criar um novo."} Se for mesmo um pedido diferente, crie-o.</p>`,
       `<button class="btn" data-act="close">Voltar ao formulário</button><button class="btn pri" data-act="dupCriar">Criar novo pedido mesmo assim</button>`);}
   if(m.t==="ipdColar")return wrap(`<h2>Colar tabela</h2>`,`<p class="muted" style="margin-top:0">Copie a tabela do Copilot (incluindo a linha dos títulos: ID, Data, Hora, Nº Obra…) e cole aqui.</p>${fld("modal.f.txt","Tabela",{type:"textarea",rows:14})}`,
