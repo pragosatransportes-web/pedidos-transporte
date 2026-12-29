@@ -1276,9 +1276,15 @@ window.cpsaPedidos=function(d){
 /* disponibilidade dos conjuntos: motivo por dia, vindo da Frota própria (férias, baixa médica, oficina, manutenção, sem motorista) */
 const indisp=(id,d)=>((PED.disp[id]||{}).dias||{})[d]||'';
 const dataRapida=()=>{const e=document.getElementById('simData');return (e&&e.value)||PED.hoje||hojeLocal();};
+/* só se planeia para conjuntos a trabalhar hoje; os outros só entram se o utilizador escolher contar com o regresso */
+const VOLTA=new Set();
+const aTrabalhar=id=>!indisp(id,PED.hoje)||VOLTA.has(id);
+const regressa=id=>{ const D=(PED.disp[id]||{}).dias||{}; let d=PED.hoje; for(let i=0;i<120;i++,d=dPlus(d,1)) if(!D[d]) return d; return ''; };
+function volta(id){ VOLTA.has(id)?VOLTA.delete(id):VOLTA.add(id); renderDisp(); if(PLAN) planRoutes(); }
+function voltaBtn(id){ const r=indisp(id,PED.hoje)&&regressa(id); return r?`<button class="ghost btn mini" onclick="volta('${escH(id)}')">${VOLTA.has(id)?'Não contar com ele':'Contar a partir de '+fmtDate(r)}</button>`:''; }
 const pmsNoDia=d=>ST.pm.filter(p=>!indisp(p.id,d));
 /* conjuntos com pelo menos um dia útil livre entre as duas datas; sem data de fim, nos próximos 120 dias */
-function temDia(id,de,ate){ const h=PED.hoje||hojeLocal(); let d=dCmp(de||'',h)>0?de.slice(0,10):h; const f=ate?(dCmp(ate,d)<0?d:ate.slice(0,10)):dPlus(h,119), folga=new Set(PED.folga);
+function temDia(id,de,ate){ if(!aTrabalhar(id)) return false; const h=PED.hoje||hojeLocal(); let d=dCmp(de||'',h)>0?de.slice(0,10):h; const f=ate?(dCmp(ate,d)<0?d:ate.slice(0,10)):dPlus(h,119), folga=new Set(PED.folga);
   for(let g=0;g<400&&dCmp(d,f)<=0;g++,d=dPlus(d,1)) if(!indisp(id,d)&&(!folga.has(d)||d===(ate||'').slice(0,10))) return true; return false; }
 function pmsPara(disp,ent){ const a=ST.pm.filter(p=>temDia(p.id,disp,ent)); if(a.length)return a; const b=ST.pm.filter(p=>temDia(p.id,disp,'')); return b.length?b:ST.pm; }
 function periodosInd(id){ const D=(PED.disp[id]||{}).dias||{}, out=[]; Object.keys(D).sort().forEach(d=>{const u=out[out.length-1]; if(u&&u.r===D[d]&&dPlus(u.f,1)===d)u.f=d; else out.push({r:D[d],i:d,f:d});}); return out; }
@@ -1287,8 +1293,8 @@ function dispHTML(id){ const P=periodosInd(id), a=P[0]&&P[0].i===PED.hoje?P[0]:n
   return (a?`<span class="pill p-dang">${escH(indTxt(a))}</span>`:'<span class="pill p-ok">Disponível</span>')+(r.length?` <span class="small muted">${escH(r.map(indTxt).join(' · '))}</span>`:''); }
 function renderDisp(){ const n=pmsNoDia(PED.hoje).length;
   document.getElementById('dispFrota').innerHTML=!PED.hoje||!ST.pm.length?'':`<div class="card"><div class="flex between"><h2 style="margin:0">Porta-máquinas disponíveis hoje: ${n} de ${ST.pm.length}</h2></div>
-    <p class="small muted">Só os disponíveis entram na otimização, dia a dia. Férias, baixas e oficina são as marcadas na plataforma.</p>
-    <div class="grid g2">${ST.pm.map(p=>`<div class="flex between" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div><b>${escH(p.id)}</b> <span class="small muted">${escH(p.trator)} · ${escH(p.mot||'sem motorista')}</span><br>${dispHTML(p.id)}</div>${PED.pode?`<button class="ghost btn mini" onclick="pai('planDispEdit','${escH(p.id)}')">Alterar</button>`:''}</div>`).join('')}</div></div>`; }
+    <p class="small muted">Só entram na otimização os que estão a trabalhar hoje. Para incluir um que regressa em breve, use “Contar a partir de”.</p>
+    <div class="grid g2">${ST.pm.map(p=>`<div class="flex between" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div><b>${escH(p.id)}</b> <span class="small muted">${escH(p.trator)} · ${escH(p.mot||'sem motorista')}</span><br>${dispHTML(p.id)}</div><div class="flex" style="gap:6px">${voltaBtn(p.id)}${PED.pode?`<button class="ghost btn mini" onclick="pai('planDispEdit','${escH(p.id)}')">Alterar</button>`:''}</div></div>`).join('')}</div></div>`; }
 const pedMaq=p=>p.nums.map(n=>byNum(n)).filter(Boolean);
 const pedOk=p=>pedMaq(p).length>0&&!p.semDest&&p.dest;
 const pedAntigos=()=>ST.req.filter(r=>r.num&&r.src!=='pedido');
@@ -1659,7 +1665,7 @@ function renderPlan(){
     :'<p class="small muted" style="margin:0">Nenhum pedido se pode juntar: não cabem no mesmo conjunto, as datas não coincidem ou não se poupam quilómetros.</p>';
   html+=`</div>`;
   html+=`<div class="card"><div class="flex between"><h2 style="margin:0">Plano por conjunto (ordenado por prazo)</h2><button class="ghost btn mini" onclick="planRoutes()">↺ Reotimizar</button></div>
-    <p class="small muted">Só entram conjuntos disponíveis. Os dias contam com o que já está planeado e saltam fins de semana, feriados, férias, baixas e oficina. Pode <b>mover cada viagem</b> para outro conjunto; se exceder o peso ou o comprimento (⚠), é pedida confirmação. <b>Agendar</b> abre a janela de agendamento já preenchida; nada fica no plano antes de confirmar.</p>
+    <p class="small muted">Só entram conjuntos a trabalhar hoje. Os dias contam com o que já está planeado e saltam fins de semana, feriados, férias, baixas e oficina. Pode <b>mover cada viagem</b> para outro conjunto; se exceder o peso ou o comprimento (⚠), é pedida confirmação. <b>Agendar</b> abre a janela de agendamento já preenchida; nada fica no plano antes de confirmar.</p>
     <div class="grid g3">`;
   let fleetDays=0, fleetLate=0, fleetNoCoord=false, fleetDrive=0;
   ST.pm.forEach(p=>{
@@ -1719,7 +1725,7 @@ function renderPlan(){
   </div>`;
   if(semDisp.length){
     html+=`<div class="card"><h2>⚠ Sem porta-máquinas disponível</h2>`;
-    semDisp.forEach(t=>html+=`<div class="warnbox">${pedLinks(t)} · ${escH(tripLabel(t))}: só cabe em ${t.semDisp.map(id=>`<b>${escH(id)}</b> (${escH((periodosInd(id)[0]||{r:'indisponível'}).r)})`).join(', ')}. Recorra a terceiros ou altere a disponibilidade.</div>`);
+    semDisp.forEach(t=>html+=`<div class="warnbox">${pedLinks(t)} · ${escH(tripLabel(t))}: só cabe em ${t.semDisp.map(id=>`<b>${escH(id)}</b> (${escH((periodosInd(id)[0]||{r:'indisponível'}).r)}${regressa(id)?', volta a '+fmtDate(regressa(id)):''})`).join(', ')}. Recorra a terceiros, altere a disponibilidade ou conte com o regresso: ${t.semDisp.map(voltaBtn).join(' ')}</div>`);
     html+='</div>';
   }
   if(chains.length){
