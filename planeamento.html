@@ -2,6 +2,7 @@
 <script>/* Módulo da plataforma Pedidos de Transporte CPSA: usa a base de dados e a identificação da página principal */
 (function(){try{if(!window.claude&&window.parent!==window&&window.parent.claude){var P=window.parent.claude;window.claude={use:function(n){return P.use(n);}};}}catch(e){}})();</script>
 <title>CPSA Planeamento</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <style>
   :root{color-scheme:dark}
   html,body{background:var(--bg)}
@@ -91,6 +92,32 @@
   .modsw button:hover{color:var(--txt)}
   .modsw button.active{background:var(--acc);color:#12202e}
   @media(max-width:720px){.modsw{margin-left:0;width:100%}.modsw button{flex:1}}
+/* dentro da plataforma: sem cabeçalho repetido, mesma letra e toda a largura */
+  body,button,input,select,textarea{font-family:"Plus Jakarta Sans","Segoe UI",system-ui,Arial,sans-serif}
+  .emb header{display:none} .emb nav{top:0}
+  main{max-width:1760px;padding:14px 16px}
+  .card{padding:14px 16px;margin-bottom:12px}
+  h2{margin-bottom:10px}
+  nav{align-items:center;padding:6px 16px}
+  @media(max-width:1200px){nav{gap:2px;padding:6px 10px}nav button{padding:7px 9px;font-size:12.5px}nav .sep{margin:0 2px}#syncStat{font-size:10.5px;padding:3px 7px}}
+  @media(max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto}nav button{white-space:nowrap;flex-shrink:0}main{padding:10px 8px}}
+  nav button.modeBtn.active{background:var(--acc);color:#12202e;border-color:var(--acc)}
+  nav:not([data-cur="sim"]) button.modeBtn.active{background:transparent;color:var(--mut);border-color:transparent}
+  nav .sep{width:1px;height:20px;background:var(--line);margin:0 6px}
+  #syncStat{margin-left:auto;white-space:nowrap}
+  .maxh{max-height:max(320px,calc(100vh - 190px))}
+  .sp-top{display:grid;gap:0 12px;grid-template-columns:minmax(0,1fr)}
+  .sp-top>*{min-width:0}
+  .pm-cards{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+  .pm-c{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .kpis{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:12px}
+  .kpis .kpi{padding:9px 12px;background:var(--panel)} .kpis .kpi .n{font-size:20px!important;line-height:1.3} .kpis .kpi .l{text-transform:none;letter-spacing:0;font-size:12px}
+  .conj{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  .plano{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));align-items:start}
+  .sd{display:grid;gap:8px 14px;align-items:center;grid-template-columns:minmax(0,1fr)}
+  .sd>div+div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  @media(min-width:900px){.sd{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.35fr);align-items:stretch}}
+  @media(min-width:1300px){.sp-top{grid-template-columns:minmax(0,1fr) 350px;align-items:start}.sp-top #dispFrota{order:2}.pm-cards{grid-template-columns:1fr}}
 /* Tema claro (escolhido no botão de tema da plataforma) */
 :root[data-theme="light"]{color-scheme:light;
   --bg:#F3F5F8; --panel:#FFFFFF; --panel2:#F7F9FB; --line:#E1E6EC;
@@ -112,29 +139,27 @@
     <h1>CPSA Planeamento <span class="muted" style="font-weight:400" id="modSub">· Transporte de Máquinas</span></h1>
     <div class="sub">Ferramenta de apoio ao planeamento · Construções Pragosa, S.A.</div>
   </div>
-  <span id="syncStat" class="pill p-mut" style="margin-left:auto;white-space:nowrap">A iniciar…</span>
-  <div class="modsw" role="tablist" aria-label="Ferramenta" style="margin-left:0">
+  <div class="modsw" role="tablist" aria-label="Ferramenta">
     <button type="button" data-mod="viagens">⏱ Tempo de Viagens</button>
     <button type="button" data-mod="maq" class="active">🚛 Transporte de Máquinas</button>
   </div>
 </header>
 <div id="modMaq">
-<nav id="nav">
-  <button data-tab="sim" class="active">🚛 Simulador</button>
+<nav id="nav" data-cur="sim">
+  <button data-tab="sim" class="active" hidden>Simulador</button>
+  <button class="modeBtn active" data-m="plan">🗺️ Planeamento de rotas <span id="pedConta"></span></button>
+  <button class="modeBtn" data-m="quick">🔎 Consulta rápida</button>
+  <span class="sep" aria-hidden="true"></span>
   <button data-tab="cat">📋 Lista de Equipamentos</button>
   <button data-tab="reg">📋 Histórico de Fretes</button>
   <button data-tab="dash">📊 Dashboard</button>
   <button data-tab="param">⚙️ Parâmetros</button>
+  <span id="syncStat" class="pill p-mut">A iniciar…</span>
 </nav>
 <main>
 
 <!-- ============ SIMULADOR ============ -->
 <section id="sim" class="tab active">
-  <div class="flex" style="gap:6px;margin-bottom:16px">
-    <button class="btn ghost modeBtn active" data-m="plan">🗺️ Planeamento de rotas <span id="pedConta"></span></button>
-    <button class="btn ghost modeBtn" data-m="quick">🔎 Consulta rápida</button>
-  </div>
-
   <div id="simQuick" style="display:none">
   <div class="grid g2">
     <div class="card">
@@ -180,13 +205,14 @@
 
   <div id="simPlan">
     <div id="semDispTopo" role="status"></div>
+    <div class="sp-top">
     <div id="dispFrota"></div>
     <div class="card">
       <div class="flex between">
         <h2 style="margin:0">Pedidos de máquinas por agendar</h2>
-        <button class="ghost btn mini" id="btnNovoPed">+ Novo pedido</button>
+        <div class="flex"><button class="ghost btn mini" id="btnNovoPed">+ Novo pedido</button><button class="btn mini" id="btnPlan">⚙️ Otimizar conjugações e rotas</button></div>
       </div>
-      <p class="small muted">Lidos dos pedidos “Entregar máquina” da plataforma, sempre atualizados. Desmarque os que não quer incluir nesta otimização.</p>
+      <p class="small muted" style="margin:4px 0 6px">Desmarque os que não quer incluir nesta otimização.</p>
       <div class="scrollx"><table id="reqTable">
         <thead><tr><th><input type="checkbox" id="pedTodos" style="width:auto" aria-label="Incluir todos"></th><th>Pedido</th><th>Máquina</th><th>Origem</th><th>Destino</th><th>Disponível desde</th><th>Entregar até</th></tr></thead>
         <tbody></tbody>
@@ -194,8 +220,8 @@
       <div id="reqAntigos"></div>
       <div class="flex between" style="margin-top:12px">
         <span class="small muted" id="reqCount"></span>
-        <button class="btn" id="btnPlan">⚙️ Otimizar conjugações e rotas</button>
       </div>
+    </div>
     </div>
     <div id="planResults"></div>
   </div><!-- /simPlan -->
@@ -871,8 +897,9 @@ function showSub(k){
   document.querySelectorAll('#cat [data-subpane]').forEach(x=>x.hidden=x.dataset.subpane!==k);
 }
 document.querySelectorAll('#cat .subtabs button').forEach(b=>b.onclick=()=>showSub(b.dataset.sub));
-document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('#nav button').forEach(x=>x.classList.remove('active'));
+document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.onclick=()=>{
+  document.getElementById('nav').dataset.cur=b.dataset.tab;
+  document.querySelectorAll('#nav button[data-tab]').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
   b.classList.add('active'); document.getElementById(b.dataset.tab).classList.add('active');
   if(b.dataset.tab==='dash') renderDash();
@@ -1259,6 +1286,7 @@ document.getElementById('btnToPedidos').onclick=()=>{
 
 /* ================= PLANEADOR DE ROTAS ================= */
 document.querySelectorAll('.modeBtn').forEach(b=>b.onclick=()=>{
+  if(document.getElementById('nav').dataset.cur!=='sim') document.querySelector('#nav [data-tab="sim"]').click();
   document.querySelectorAll('.modeBtn').forEach(x=>x.classList.remove('active'));
   b.classList.add('active');
   document.getElementById('simQuick').style.display=b.dataset.m==='quick'?'':'none';
@@ -1298,17 +1326,16 @@ function primeiraData(ps,x,c){ const r=c.map(p=>{ const t=fazViagem(ps.map(q=>q.
     planDays([t],p.id); return t._date&&!indisp(p.id,t._date)&&dCmp(t._date,dPlus(PED.hoje,119))<=0?{pm:p,dia:t._date,ent:(t.entregar||'').slice(0,10)}:null; }).filter(Boolean).sort((a,b)=>dCmp(a.dia,b.dia)||a.pm.cap-b.pm.cap);
   return r[0]||null; }
 function semDispHTML({x,c,ps,parte,data},i){ const b='class="btn mini"', g='class="ghost btn mini"', dif=data&&data.ent&&dCmp(data.dia,data.ent)>0?Math.round((Date.parse(data.dia)-Date.parse(data.ent))/864e5):0;
-  return `<div class="warnbox"><div style="font-size:15px">${[...new Map(x.map(k=>[k.p.id,k.p])).values()].map(p=>`<a class="link" data-ver="${escH(p.id)}"><b>${escH(p.num)}</b></a>`).join(' + ')} · ${escH(x.map(k=>k.l).join(' + '))}</div>
-    <div class="small">Só cabe em ${c.map(p=>`<b>${escH(p.id)}</b> (${escH((periodosInd(p.id)[0]||{r:'indisponível'}).r)}${regressa(p.id)?', volta a '+fmtDate(regressa(p.id)):''})`).join(', ')}${data&&data.ent?' · entregar até '+fmtDate(data.ent):''}</div>
-    <div class="grid g2" style="margin-top:8px;gap:8px">
-      <div style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px"><b>1. Reagendar na nossa viatura</b>
+  return `<div class="warnbox sd"><div><div style="font-size:15px">${[...new Map(x.map(k=>[k.p.id,k.p])).values()].map(p=>`<a class="link" data-ver="${escH(p.id)}"><b>${escH(p.num)}</b></a>`).join(' + ')} · ${escH(x.map(k=>k.l).join(' + '))}</div>
+    <div class="small">Só cabe em ${c.map(p=>`<b>${escH(p.id)}</b> (${escH((periodosInd(p.id)[0]||{r:'indisponível'}).r)}${regressa(p.id)?', volta a '+fmtDate(regressa(p.id)):''})`).join(', ')}${data&&data.ent?' · entregar até '+fmtDate(data.ent):''}</div></div>
+      <div><b>1. Reagendar na nossa viatura</b>
         ${data?`<div style="margin:4px 0 8px">${escH(data.pm.id)} disponível a <b>${fmtDate(data.dia)}</b>${dif?` <span class="pill p-dang">${dif} dia${dif===1?'':'s'} depois do prazo</span>`:data.ent?' <span class="pill p-ok">dentro do prazo</span>':''}</div>
           ${parte?'<div class="small muted">O pedido não cabe todo numa viagem: divida-o para agendar esta máquina.</div>':PED.pode?`<button ${b} onclick="semReag(${i})">Reagendar para ${fmtDate(data.dia)}</button>`:''}`
           :'<div class="small muted" style="margin-top:4px">Sem data de regresso prevista nos próximos 4 meses.</div>'}</div>
-      <div style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px"><b>2. Contactar transportador externo</b>
+      <div><b>2. Contactar transportador externo</b>
         <div class="small" style="margin:4px 0 8px">${PED.ext.map(e=>`<b>${escH(e.nome)}</b>: ${escH(e.contacto||'sem contacto registado')}`).join(' · ')}</div>
         <div class="flex" style="gap:6px;flex-wrap:wrap"><button ${g} onclick="semCopia(${i},this)">Copiar pedido de cotação</button>${PED.pode&&!parte?PED.ext.map((e,j)=>`<button ${g} onclick="semExt(${i},${j})">Atribuir à ${escH(e.nome)}</button>`).join(''):''}</div></div>
-    </div></div>`; }
+    </div>`; }
 function semReag(i){ const o=SEMD[i]; if(o&&o.data) pai('planAgendar',o.ps.map(p=>p.id),o.data.pm.id,o.data.dia); }
 function semExt(i,j){ const o=SEMD[i],e=PED.ext[j]; if(o&&e) pai('planExterno',o.ps[0].id,e.nome,'Sem porta-máquinas próprio disponível: '+o.c.map(p=>p.id+' ('+(periodosInd(p.id)[0]||{r:'indisponível'}).r.toLowerCase()+')').join(', ')); }
 function semTexto({x}){ const ps=[...new Map(x.map(k=>[k.p.id,k.p])).values()], q=n=>String(+n.toFixed(2)).replace('.',',');
@@ -1327,9 +1354,9 @@ function renderSemDisp(){ const G={}, out=[];
     <p class="small muted">Reagende para quando a nossa viatura estiver disponível ou contacte um transportador externo.</p>
     ${out.map((o,i)=>semDispHTML(o,i)).join('')}</div>`; }
 function renderDisp(){ renderSemDisp(); const n=pmsNoDia(PED.hoje).length;
-  document.getElementById('dispFrota').innerHTML=!PED.hoje||!ST.pm.length?'':`<div class="card"><div class="flex between"><h2 style="margin:0">Porta-máquinas disponíveis hoje: ${n} de ${ST.pm.length}</h2></div>
-    <p class="small muted">Só entram na otimização os que estão a trabalhar hoje. Para incluir um que regressa em breve, use “Contar a partir de”.</p>
-    <div class="grid g2">${ST.pm.map(p=>`<div class="flex between" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div><b>${escH(p.id)}</b> <span class="small muted">${escH(p.trator)} · ${escH(p.mot||'sem motorista')}</span><br>${dispHTML(p.id)}</div><div class="flex" style="gap:6px">${voltaBtn(p.id)}${PED.pode?`<button class="ghost btn mini" onclick="pai('planDispEdit','${escH(p.id)}')">Alterar</button>`:''}</div></div>`).join('')}</div></div>`; }
+  document.getElementById('dispFrota').innerHTML=!PED.hoje||!ST.pm.length?'':`<div class="card"><div class="flex between"><h2 style="margin:0">Disponíveis hoje: ${n} de ${ST.pm.length} porta-máquinas</h2></div>
+    <p class="small muted" style="margin:4px 0 8px">Só entram na otimização os que estão a trabalhar hoje. Para incluir um que regressa em breve, use “Contar a partir de”.</p>
+    <div class="pm-cards">${ST.pm.map(p=>`<div class="pm-c"><div><b>${escH(p.id)}</b> <span class="small muted">${escH(p.trator)} · ${escH(p.mot||'sem motorista')}</span><br>${dispHTML(p.id)}</div><div class="flex" style="gap:6px">${voltaBtn(p.id)}${PED.pode?`<button class="ghost btn mini" onclick="pai('planDispEdit','${escH(p.id)}')">Alterar</button>`:''}</div></div>`).join('')}</div></div>`; }
 const pedMaq=p=>p.nums.map(n=>byNum(n)).filter(Boolean);
 const pedOk=p=>pedMaq(p).length>0&&!p.semDest&&p.dest;
 const pedAntigos=()=>ST.req.filter(r=>r.num&&r.src!=='pedido');
@@ -1679,12 +1706,10 @@ function renderPlan(){
   const nReq=new Set(trips.flatMap(t=>t.ids)).size, poupa=trips.reduce((a,t)=>a+(t.poupa||0),0);
   const excede=trips.filter(t=>t.excede);
   const totalKm=km.loadedKm+km.deadKm;
-  let html=`<div class="grid g3" style="margin-top:16px">
+  let html=`<div class="kpis">
     <div class="kpi"><div class="l">Pedidos</div><div class="n">${nReq}</div></div>
     <div class="kpi"><div class="l">Viagens necessárias</div><div class="n">${trips.length}</div></div>
     <div class="kpi"><div class="l">Km poupados com conjugação</div><div class="n">${Math.round(poupa)}</div></div>
-  </div>
-  <div class="grid g3" style="margin-top:0">
     <div class="kpi"><div class="l">Km carregados</div><div class="n" style="font-size:22px">${km.loadedKm||0}<span style="font-size:13px"> km</span></div></div>
     <div class="kpi"><div class="l">Km vazios (retorno/posicion.)</div><div class="n" style="font-size:22px;color:${(km.deadKm||0)>0?'var(--warn)':'var(--acc)'}">${km.deadKm||0}<span style="font-size:13px"> km</span></div></div>
     <div class="kpi"><div class="l">Km totais estimados</div><div class="n" style="font-size:22px">${totalKm}<span style="font-size:13px"> km</span></div></div>
@@ -1693,15 +1718,15 @@ function renderPlan(){
   if(km.unknown) html+=`<div class="note">${km.unknown} viagem(ns) sem distância.${LAST_MISSING_LOCS.length?` Faltam coordenadas para: ${LAST_MISSING_LOCS.map(x=>'<b>'+escH(x||'—')+'</b>').join(', ')}.`:''}
     <div style="margin-top:6px">Preencha em <b>Parâmetros › Locais</b>${LAST_MISSING_LOCS.length?` <button class="ghost btn mini" onclick="addLocsAndGo()">➕ Adicionar estes locais e preencher</button>`:''} — ou indique as coordenadas no próprio pedido.</div></div>`;
   html+=`<div class="card"><h2>Conjugações propostas</h2>`;
-  html+=conj.length?conj.map(t=>`<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px">
+  html+=conj.length?`<div class="conj">`+conj.map(t=>`<div style="border:1px solid var(--line);border-radius:8px;padding:10px">
       <div class="flex between"><b>${pedLinks(t)}</b><span class="pill p-ok">${t.poupa>0?'poupa '+Math.round(t.poupa)+' km':'mesma rota'}</span></div>
       <div class="small" style="margin-top:4px">${rotaTxt(t)}</div>
-      <div style="margin-top:6px">${t.items.map(m=>`<span class="chip">${escH(m.label)}</span>`).join('')}</div></div>`).join('')
+      <div style="margin-top:6px">${t.items.map(m=>`<span class="chip">${escH(m.label)}</span>`).join('')}</div></div>`).join('')+'</div>'
     :'<p class="small muted" style="margin:0">Nenhum pedido se pode juntar: não cabem no mesmo conjunto, as datas não coincidem ou não se poupam quilómetros.</p>';
   html+=`</div>`;
   html+=`<div class="card"><div class="flex between"><h2 style="margin:0">Plano por conjunto (ordenado por prazo)</h2><button class="ghost btn mini" onclick="planRoutes()">↺ Reotimizar</button></div>
     <p class="small muted">Só entram conjuntos a trabalhar hoje. Os dias contam com o que já está planeado e saltam fins de semana, feriados, férias, baixas e oficina. Pode <b>mover cada viagem</b> para outro conjunto; se exceder o peso ou o comprimento (⚠), é pedida confirmação. <b>Agendar</b> abre a janela de agendamento já preenchida; nada fica no plano antes de confirmar.</p>
-    <div class="grid g3">`;
+    <div class="plano">`;
   let fleetDays=0, fleetLate=0, fleetNoCoord=false, fleetDrive=0;
   ST.pm.forEach(p=>{
     const list=sched[p.id]||[];
