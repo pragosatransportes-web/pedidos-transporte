@@ -2401,7 +2401,7 @@ function pedEncs(p,dia){const tel=e=>e?String(e.telemovel||e.extensao||"").trim(
   ((w&&w.linhas)||[]).forEach(l=>{if(l.sem||!l.encId||!M.enc[l.encId])return;if(((l.dias||{})[dia]||[]).some(e=>e.tipo==="obra"&&(e.obraId||(obraEstado(e.codigo).o||{}).id)===oid)){const e=M.enc[l.encId];out.set(l.encId,{nome:String(e.nome||"").replace(/\([^)]*\)/g,"").trim(),tel:tel(e)});}});
   return out.size?[...out.values()]:obraDto(M.obra[oid]);}
 function folhaDesc(p){if(p.tipo==="viatura")return String(p.instrucoes||"").trim();
-  if(p.tipo==="maquina")return (p.maquinas||[]).map(m=>m.label||m.num).filter(Boolean).join("\n");
+  if(p.tipo==="maquina")return (p.maquinas||[]).map(maqDesc).filter(Boolean).join("\n");
   if(p.tipo==="massas")return massasTxt(p.massas?{...p.massas,encarregado:""}:null);
   if(p.tipo==="recolha"&&!(p.carga&&String(p.carga.descricao||"").trim()))return "";
   const c=pedCPQ(p),L=c.it.map(i=>[i.p,i.q].filter(Boolean).join(" · ")).filter(Boolean);if(!L.length)return "";
