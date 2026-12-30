@@ -2479,12 +2479,15 @@ function pedEncs(p,dia){const tel=e=>e?String(e.telemovel||e.extensao||"").trim(
   const oid=p.obraId||(obraDeTexto(p.localDescarga)||{}).id;if(!oid)return [];const w=(S.d.programacao||[]).find(x=>x.id===PROG.semKey(dia)),out=new Map();
   ((w&&w.linhas)||[]).forEach(l=>{if(l.sem||!l.encId||!M.enc[l.encId])return;if(((l.dias||{})[dia]||[]).some(e=>e.tipo==="obra"&&(e.obraId||(obraEstado(e.codigo).o||{}).id)===oid)){const e=M.enc[l.encId];out.set(l.encId,{nome:String(e.nome||"").replace(/\([^)]*\)/g,"").trim(),tel:tel(e)});}});
   return out.size?[...out.values()]:obraDto(M.obra[oid]);}
+/* tipo da viatura na folha: sem tipo definido, não aparece nada */
+const folhaTipo=v=>vTag(v).split(" · ").filter(x=>x&&x!=="Sem tipo definido").join(" · ");
 function folhaDesc(p){if(p.tipo==="viatura")return String(p.instrucoes||"").trim();
   if(p.tipo==="maquina")return (p.maquinas||[]).map(maqDesc).filter(Boolean).join("\n");
   if(p.tipo==="massas")return massasTxt(p.massas?{...p.massas,encarregado:""}:null);
   if(p.tipo==="recolha"&&!(p.carga&&String(p.carga.descricao||"").trim()))return "";
   const c=pedCPQ(p),L=c.it.map(i=>[i.p,i.q].filter(Boolean).join(" · ")).filter(Boolean);if(!L.length)return "";
-  if(p.tipo==="armazem"&&p.box)L[0]=`${/^box/i.test(p.box)?p.box:"Box "+p.box} · ${L[0]}`;if(c.extra)L.push(c.extra);return L.join("\n");}
+  if(p.tipo==="armazem"&&p.box)L[0]=`${/^box/i.test(p.box)?p.box:"Box "+p.box} · ${L[0]}`;/* "carga 4/6" não interessa ao motorista: já está no número do pedido */
+  const ex=c.extra.split(" · ").filter(x=>x&&!/^carga \d+\/\d+$/.test(x)).join(" · ");if(ex)L.push(ex);return L.join("\n");}
 /* hora a que o carro chega ao local de carga (ou à obra, em "Atribuir viatura"): saída + condução até lá */
 function folhaHoraCarga(p,dia){if(p.tipo==="cisterna"&&p.horaCarga)return p.horaCarga;if(!p.previstoInicio)return "";
   if(p.combId&&p.combIdx>1){const a=combSib(p).find(x=>x.combIdx===1);if(a&&a.localCarga!==p.localCarga)return "";}
@@ -2495,15 +2498,15 @@ function folhaEntrada(peds,dia){const h=peds.map(p=>{if(!p.previstoInicio)return
 /* Agrupa por motorista: se fizer serviços em mais do que uma viatura no dia, sai uma só folha com todos. Sem motorista, agrupa por viatura. */
 function folhasDia(D){const G=new Map(),vaz=[];
   const add=(k,via,curta,mot,ps,vl)=>{if(!G.has(k))G.set(k,{vias:[],vl:[],mot,peds:[],de:new Map()});const g=G.get(k);if(!g.vias.includes(via)){g.vias.push(via);g.vl.push(vl);}ps.forEach(p=>{g.peds.push(p);g.de.set(p.id,curta);});};
-  D.cards.forEach(c=>{if(c.v){const v=c.v,curta=v.matricula||v.ident,vl={pl:curta,txt:[vTag(v),vReboques(v)].filter(Boolean).join(" · ")},via=[vl.pl,vl.txt].filter(Boolean).join(" · ");
+  D.cards.forEach(c=>{if(c.v){const v=c.v,curta=v.matricula||v.ident,vl={pl:curta,sub:!!v.sub,txt:[folhaTipo(v),vReboques(v)].filter(Boolean).join(" · ")},via=[vl.pl,vl.txt].filter(Boolean).join(" · ");
       if(!c.peds.length){vaz.push({dia:D.dia,via,vl:[vl],mot:vMot(v),ent:"",serv:[]});return;}
       c.peds.forEach(p=>{const mot=String((p.recurso&&p.recurso.motorista)||vMot(v)||"").trim();add(mot?"m|"+normNome(mot):"v|"+v.id,via,curta,mot,[p],vl);});}
-    else if(c.ext)c.peds.forEach(p=>{const r=p.recurso,mot=String(r.motorista||"").trim(),tr=r.transportadoraId||"";add(mot?`e|${tr}|${normNome(mot)}`:`x|${tr}|${r.matricula||p.id}`,[r.matricula,M.tr[tr]?.nome||"Veículo externo"].filter(Boolean).join(" · "),r.matricula||"",mot,[p],{pl:r.matricula||"",txt:M.tr[tr]?.nome||"Veículo externo"});});});
+    else if(c.ext)c.peds.forEach(p=>{const r=p.recurso,mot=String(r.motorista||"").trim(),tr=r.transportadoraId||"";add(mot?`e|${tr}|${normNome(mot)}`:`x|${tr}|${r.matricula||p.id}`,[r.matricula,M.tr[tr]?.nome||"Veículo externo"].filter(Boolean).join(" · "),r.matricula||"",mot,[p],{pl:r.matricula||"",sub:true,txt:M.tr[tr]?.nome||"Veículo externo"});});});
   return [...G.values()].map(g=>{const v2=g.vias.length>1;if(v2)g.peds.sort((a,b)=>String(a.previstoInicio||"").localeCompare(String(b.previstoInicio||"")));
     return{dia:D.dia,via:g.vias.join("  +  "),vl:g.vl,mot:g.mot,ent:folhaEntrada(g.peds,D.dia),serv:g.peds.map(p=>({...folhaServ(p,D.dia),via:v2?g.de.get(p.id):""}))};}).concat(vaz);}
 /* o que vai ficar em branco nas folhas: aviso na janela de exportação */
 function folhasFalta(de,a,todas){const dias=expDias(de,a);if(!dias.length||dias.length>7)return null;const F={mot:[],desc:[],enc:[],tel:[]};let n=0,sem=0;const nT=x=>x.p.numero||"pedido",add=(k,v)=>{if(!F[k].includes(v))F[k].push(v);};
-  dias.forEach(k=>{const D=expPlanoCards(k,EXP_AG,todas);expPlanoCards(k,[...EXP_AG,...EXP_PEND],false).cards.forEach(c=>{if(!c.v&&!c.ext)sem+=c.peds.length;});folhasDia(D).forEach(x=>{n++;if(!x.serv.length)return;if(!x.mot)add("mot",x.via.split(" · ")[0]);x.serv.forEach(y=>{if(!y.desc)add("desc",nT(y));if(!y.enc)add("enc",nT(y));else if(!y.tel)add("tel",y.enc);});});});return{n,sem,F};}
+  dias.forEach(k=>{const D=expPlanoCards(k,EXP_AG,todas);expPlanoCards(k,[...EXP_AG,...EXP_PEND],false).cards.forEach(c=>{if(!c.v&&!c.ext)sem+=c.peds.length;});folhasDia(D).forEach(x=>{n++;if(!x.serv.length)return;if(!x.mot&&!x.vl.every(v=>v.sub))add("mot",x.via.split(" · ")[0]);x.serv.forEach(y=>{if(!y.desc)add("desc",nT(y));if(!y.enc)add("enc",nT(y));else if(!y.tel)add("tel",y.enc);});});});return{n,sem,F};}
 function folhasFaltaHtml(R){if(!R)return "";const l=(a,t)=>a.length?`<li><b>${t}</b> (${a.length}): ${esc(a.slice(0,8).join(", "))}${a.length>8?"…":""}</li>`:"";const li=l(R.F.mot,"Sem motorista")+l(R.F.desc,"Sem descrição do serviço")+l(R.F.enc,"Sem encarregado nem DTO da obra")+l(R.F.tel,"Sem contacto");
   return `<div class="def">${R.n===1?"Sai 1 folha":`Saem ${R.n} folhas`}, uma por motorista${R.sem?`. ${R.sem===1?"1 pedido sem viatura não tem":R.sem+" pedidos sem viatura não têm"} folha`:""}.</div>${li?`<div class="note warn"><b>Vai ficar em branco nas folhas, para preencher à mão:</b><ul style="margin:4px 0 0;padding-left:18px">${li}</ul><small>O encarregado vem da Programação semanal e, nas massas, do pedido. Sem encarregado, usa-se o DTO e o contacto da ficha da obra (Obras/Clientes).</small></div>`:""}`;}
 /* serviços da folha: uma carga combinada (mesma viatura) é um só serviço, com as paragens pela ordem validada; paragens seguidas no mesmo local juntam-se */
@@ -2521,17 +2524,19 @@ function folhasPdf(doc,L,gerado,L1){const X=12,W=186,FUNDO=280;let y=0,pg=0;cons
   const altura=(val,w,sz,b)=>{const q=quebra(val,w,sz,b);return q.length&&q.join("").trim()?5.2+(q.length-1)*sz*.43+3.2:9;};
   /* viatura: matrícula em destaque, dentro de uma moldura, e ao lado o tipo e o reboque; uma linha por viatura */
   const viaturas=(vl,x,yy,w,des)=>{if(des)T(vl.length>1?"Viaturas":"Viatura",x,yy,8,false,100);let a=yy+1.8;
-    vl.forEach(v=>{const pl=L1(v.pl);doc.setFont("helvetica","bold");doc.setFontSize(19);const wp=pl?Math.min(w,doc.getTextWidth(pl)+8):0,lado=w-wp-4>=30,wt=wp&&lado?w-wp-4:w,q=v.txt?quebra(v.txt,wt,12,true):[],ht=q.length*5.2;
-      const hp=pl?10.5:0,h=lado||!pl?Math.max(hp,ht):hp+ht+1;
-      if(des){if(pl){doc.setFillColor(255,255,255);doc.setDrawColor(20);doc.setLineWidth(.7);doc.roundedRect(x,a,wp,hp,1.6,1.6,"FD");T(pl,x+wp/2,a+7.6,19,true,20,{align:"center",maxWidth:w-4});}
+    vl.forEach(v=>{const pl=L1(v.pl);doc.setFont("helvetica","bold");doc.setFontSize(19);
+      /* nome comprido (subcontratado): letra mais pequena e as linhas que forem precisas, dentro da moldura */
+      const gr=!v.sub&&doc.getTextWidth(pl)+8<=w,sp=gr?19:14,ql=pl?(gr?[pl]:quebra(v.pl,w-8,sp,true)):[];doc.setFontSize(sp);const wp=pl?Math.min(w,Math.max(...ql.map(t=>doc.getTextWidth(t)))+8):0,lado=w-wp-4>=30,wt=wp&&lado?w-wp-4:w,q=v.txt?quebra(v.txt,wt,12,true):[],ht=q.length*5.2;
+      const hp=!pl?0:gr?10.5:4.4+ql.length*5.8,h=lado||!pl?Math.max(hp,ht):hp+ht+1;
+      if(des){if(pl){doc.setFillColor(255,255,255);doc.setDrawColor(20);doc.setLineWidth(.7);doc.roundedRect(x,a,wp,hp,1.6,1.6,"FD");if(gr)T(pl,x+wp/2,a+7.6,19,true,20,{align:"center"});else ql.forEach((t,i)=>T(t,x+4,a+6.8+i*5.8,sp,true));}
         const tx=pl&&lado?x+wp+4:x,ty=pl&&lado?a+(h-ht)/2+4:a+hp+(pl?1:0)+4;q.forEach((t,i)=>T(t,tx,ty+i*5.2,12,true));}
       a+=h+1.8;});return a-yy+1.4;};
   /* observações do pedido: só saem se estiverem preenchidas, sobre um fundo para o motorista não as falhar */
   const fundo=(x,yy,w,h)=>{doc.setFillColor(255,240,200);doc.roundedRect(x-1.5,yy,w+3,h,1,1,"F");};
   L.forEach(F=>{const p0=doc.getNumberOfPages()+(pg?1:0);
     const topo=cont=>{if(pg++)doc.addPage();T("PLANO DE CARGAS"+(cont?" (continuação)":""),X,17,16,true);doc.setFillColor(241,243,245);
-      const hv=viaturas(F.vl,X+5,0,118,false),h=8+hv+altura(F.mot,112,13,true)+8+6;doc.roundedRect(X,21,W,h,2,2,"F");let a=27;
-      a+=campo("Data",expDiaTxt(F.dia),X+5,a,112,13,true)+2;a+=viaturas(F.vl,X+5,a,118,true)+2;campo("Motorista",F.mot,X+5,a,112,13,true);
+      const hv=viaturas(F.vl,X+5,0,118,false),sm=!F.mot&&F.vl.length&&F.vl.every(v=>v.sub),h=Math.max(32,8+hv+(sm?4:altura(F.mot,112,13,true)+6)+8);doc.roundedRect(X,21,W,h,2,2,"F");let a=27;
+      a+=campo("Data",expDiaTxt(F.dia),X+5,a,112,13,true)+2;a+=viaturas(F.vl,X+5,a,118,true)+2;if(!sm)campo("Motorista",F.mot,X+5,a,112,13,true);
       doc.setFillColor(28,36,44);doc.roundedRect(X+W-58,25,54,24,2,2,"F");T("Hora de entrada ao serviço",X+W-31,31.5,8.5,false,255,{align:"center"});T(F.ent||"____ : ____",X+W-31,43.5,F.ent?24:16,true,255,{align:"center"});y=21+h+7;};
     topo(false);let SV=folhaUnid(F.serv);const N=SV.length;SV.forEach((u,i)=>u.nr=i);if(!N)T("Sem serviço atribuído neste dia.",X,y+4,11,false,90);
     const tit=z=>`Serviço ${z.nr+1}${N>1?" de "+N:""}${z.via?" · "+z.via:""}`;
@@ -2578,7 +2583,7 @@ async function exportPlano(fmt,o={}){const de=o.de||S.f.ag.data,ate=o.a||de;cons
   toast("A preparar o ficheiro…");
   try{if(fmt==="xlsx"){await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
       const aoa=[["Plano de cargas",per],["Gerado em",gerado],["Filtros",fl],[],["Data","Viatura","Tipo","Reboque","Motorista","Entrada ao serviço","Nº do pedido","Local de carga","Hora de carga estimada / em obra","Local de descarga / trabalho","Descrição","Observações","Encarregado da obra","Contacto","Estado","Carga combinada"]];
-      DD.forEach(D=>{const E=new Map();folhasDia(D).forEach(F=>F.serv.forEach(z=>E.set(z.p.id,F.ent)));D.cards.forEach(c=>{if(!c.peds.length){aoa.push([fmtD(D.dia),c.t1,"",c.t2]);return;}c.peds.forEach(p=>{const z=folhaServ(p,D.dia),r=p.recurso||{};aoa.push([fmtD(D.dia),c.v?(c.v.matricula||c.v.ident):c.ext?(r.matricula||M.tr[r.transportadoraId]?.nome||c.t1):c.t1,c.v?vTag(c.v):c.ext?(M.tr[r.transportadoraId]?.nome||""):"",c.v?vReboques(c.v):"",c.v||c.ext?(r.motorista||vMot(c.v)):"",E.get(p.id)||"",numT(p),z.lc,z.hc,z.ld,z.desc,z.obs,z.enc,z.tel,estV(p),p.combId?`${p.combIdx||"?"} de ${p.combTot||"?"}, com ${combSib(p).filter(x=>x.id!==p.id).map(numT).join(", ")}`:""]);});});});
+      DD.forEach(D=>{const E=new Map();folhasDia(D).forEach(F=>F.serv.forEach(z=>E.set(z.p.id,F.ent)));D.cards.forEach(c=>{if(!c.peds.length){aoa.push([fmtD(D.dia),c.t1,"",c.t2]);return;}c.peds.forEach(p=>{const z=folhaServ(p,D.dia),r=p.recurso||{};aoa.push([fmtD(D.dia),c.v?(c.v.matricula||c.v.ident):c.ext?(r.matricula||M.tr[r.transportadoraId]?.nome||c.t1):c.t1,c.v?folhaTipo(c.v):c.ext?(M.tr[r.transportadoraId]?.nome||""):"",c.v?vReboques(c.v):"",c.v||c.ext?(r.motorista||vMot(c.v)):"",E.get(p.id)||"",numT(p),z.lc,z.hc,z.ld,z.desc,z.obs,z.enc,z.tel,estV(p),p.combId?`${p.combIdx||"?"} de ${p.combTot||"?"}, com ${combSib(p).filter(x=>x.id!==p.id).map(numT).join(", ")}`:""]);});});});
       if(aoa.length===5)aoa.push(["","Sem cargas agendadas para as datas escolhidas."]);
       const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[11,14,22,18,22,10,16,28,12,28,44,36,24,14,16,30].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Plano");
       await saveFile(nomeF+".xlsx",new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})]));return;}
