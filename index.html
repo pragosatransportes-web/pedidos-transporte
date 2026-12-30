@@ -3300,11 +3300,44 @@ function waMotHtml(dia){const L=waMotDados(dia),ok=L.filter(F=>F.av&&!F.mudou).l
   return `<p class="muted" style="margin:6px 0">${fmtD(dia)} · ${L.length} motorista(s) com serviço · ${ok} avisado(s)${mud?` · <b>${mud} com alterações por enviar</b>`:""}${st?` · ${st} sem telemóvel`:""}</p>
    ${sm.length?`<div class="note warn"><b>Viaturas com serviço e sem motorista:</b> ${sm.map(F=>esc(F.vl[0].pl||F.via)).join(" · ")}</div>`:""}
    ${L.length?`<div class="wa-grid">${L.map(card).join("")}</div>`:`<div class="empty">Não há serviços agendados com viatura neste dia.</div>`}`;}
-function waHtml(){if(!S.f.obras.waDia)S.f.obras.waDia=waDiaDef();const dia=S.f.obras.waDia,pm=S.f.obras.waP==="mot";
-  const seg=`<div class="seg" role="group" aria-label="A quem enviar" style="margin:0 0 10px">${[["","Encarregados das obras"],["mot","Motoristas"]].map(([k,l])=>`<button class="${pm===(k==="mot")?"on":""}" data-act="waPara" data-a="${k}" aria-pressed="${pm===(k==="mot")}">${l}</button>`).join("")}</div>`;
+/* ---------- encarregados gerais: um resumo das Obras e outro das Massas/Fresagem ----------
+   Massas/Fresagem = os encarregados de MASSAS_ENC; Obras = todos os outros. Um pedido de massas é do encarregado indicado no pedido; os restantes são de quem
+   está na obra pela Programação semanal. Destinatários em cfg/geral.encGerais; o telemóvel, se não for indicado, vem da ficha do encarregado. */
+const GER=[["obras","Obras"],["massas","Massas/Fresagem"]],GER_DEF={obras:[{nome:"Rui Coelho",tel:""},{nome:"Pedro Sousa",tel:""}],massas:[]};
+function gerDest(g){const L=(CFG().encGerais||{})[g]||GER_DEF[g];return L.filter(x=>x&&x.nome).map(x=>{const e=M.enc[PROG.matchEnc(x.nome,S.d.encarregados||[]).id];return{nome:x.nome,tel:telMov(x.tel)||telMov(e&&e.telemovel),id:`ger_${g}_${normNome(x.nome).replace(/[^a-z0-9]+/g,"_")}`};});}
+const encLimpo=n=>String(n||"").replace(/\([^)]*\)/g,"").replace(/\s+/g," ").trim();
+const encEhMassas=e=>{const L=Object.values(MASSAS_ENC).flat().map((n,i)=>({id:i,nome:n}));return [e.nome,...(e.aliases||[])].some(n=>PROG.matchEnc(n,L).id!=null);};
+function gerDados(dia){const D=waDados(dia),R={obras:{B:new Map(),sem:[]},massas:{B:new Map(),sem:[]}},porObra=new Map(),com=new Set();
+  D.lista.filter(x=>!x.dto).forEach(x=>x.obras.forEach(o=>{if(o.oid){if(!porObra.has(o.oid))porObra.set(o.oid,[]);porObra.get(o.oid).push(x.enc);}}));
+  const add=(g,nome,p,ord)=>{const B=R[g].B;if(!B.has(nome))B.set(nome,{nome,ord:ord||0,obras:new Map()});const O=B.get(nome).obras,k=p.obraId||"l|"+locTxt(p,"d");if(!O.has(k))O.set(k,[]);O.get(k).push(p);};
+  S.d.pedidos.filter(p=>["Agendado","Em execução"].includes(p.estado)&&(p.obraId||p.tipo==="massas")&&diasDoPedido(p).includes(dia)).sort((a,b)=>String(a.previstoInicio).localeCompare(String(b.previstoInicio))).forEach(p=>{
+    const m=p.tipo==="massas"&&p.massas;if(m&&m.encarregado){const e=M.enc[m.encarregadoId]||M.enc[PROG.matchEnc(m.encarregado,S.d.encarregados||[]).id]||{nome:m.encarregado};com.add(PROG.normEnc(e.nome));return add(encEhMassas({nome:m.encarregado})||encEhMassas(e)?"massas":"obras",encLimpo(m.encarregado),p);}
+    const es=porObra.get(p.obraId)||[];if(!es.length)return add(p.tipo==="massas"?"massas":"obras",(d=>d?`${d} (DTO, sem encarregado)`:"Sem encarregado")(p.tipo==="massas"?"":((obraDto(M.obra[p.obraId])[0]||{}).wa||{}).nome),p,1);
+    GER.forEach(([g])=>{const L=es.filter(e=>encEhMassas(e)===(g==="massas"));if(L.length){L.forEach(e=>com.add(PROG.normEnc(e.nome)));add(g,L.map(e=>encLimpo(e.nome)).join(" / "),p);}});});
+  D.lista.filter(x=>!x.dto&&!com.has(PROG.normEnc(x.enc.nome))).forEach(x=>R[encEhMassas(x.enc)?"massas":"obras"].sem.push(`${encLimpo(x.enc.nome)} – ${x.obras.map(o=>o.nome+(o.cod?` (#${o.cod})`:"")).join(", ")}`));
+  return{w:D.w,...R};}
+function gerMsg(g,G,dia){const DS=["segunda","terça","quarta","quinta","sexta","sábado","domingo"],B=[...G.B.values()].sort((a,b)=>a.ord-b.ord||a.nome.localeCompare(b.nome,"pt")),ps=new Set(),mats=new Set();
+  const ln=L=>{const K=new Map();L.forEach(p=>{ps.add(p.id);const v=waViatura(p),c=pedCPQ(p),pr=p.tipo==="massas"?massasTxt(p.massas?{...p.massas,encarregado:""}:null):[c.prod,c.qtd].filter(Boolean).join(" · ");if(v.mat)mats.add(v.mat);
+      const k=[[v.mat,v.tipo?`(${v.tipo})`:""].filter(Boolean).join(" "),v.mot,pr].filter(Boolean).join(" – ");if(!K.has(k))K.set(k,[]);K.get(k).push(itemTxt(p,dia).h);});/* a mesma viatura com a mesma carga várias vezes no dia fica numa só linha */
+    return [...K].map(([k,h])=>`• ${[...new Set(h)].join(", ")} – ${k}${h.length>1?` – ${h.length} cargas`:""}`).join("\n");};
+  const bl=B.map(b=>`👷 *${b.nome}*\n`+[...b.obras].map(([k,L])=>{const o=M.obra[k];return `_${o?o.nome+(o.codigo?` (#${o.codigo})`:""):k.slice(2)||"Local por indicar"}_\n${ln(L)}`;}).join("\n"));
+  const n=ps.size,txt=`*Resumo ${GER.find(x=>x[0]===g)[1]} – ${DS[dow(dia)]}, ${dia.slice(8)}/${dia.slice(5,7)}*\n${n?`${n===1?"1 transporte":n+" transportes"} · ${mats.size===1?"1 viatura":mats.size+" viaturas"}`:"Sem viaturas previstas."}${bl.length?"\n\n"+bl.join("\n\n"):""}${G.sem.length?`\n\n*Encarregados sem viaturas previstas*\n${G.sem.map(x=>"• "+x).join("\n")}`:""}\n\nLogística CPSA`;return{n,txt};}
+function gerLista(dia){const D=gerDados(dia),av=(S.d.avisosmot||[]).find(x=>x.id===dia)||{};return GER.map(([g,l])=>{const m=gerMsg(g,D[g],dia),h=waMarca(m.txt);return{g,l,...m,h,sp:!D.w,dest:gerDest(g).map(d=>({...d,av:av[d.id]||null,mudou:!!av[d.id]&&av[d.id].h!==h}))};});}
+function waGerHtml(dia){const ad=realRole()==="admin",lg=can.log();
+  return `<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="filters" style="margin:0">${fld("f.obras.waDia","Dia dos transportes",{type:"date"})}</div>
+    <p class="muted" style="margin:0;max-width:60ch">Um resumo do dia para cada encarregado geral. O botão abre o WhatsApp com a mensagem pronta; confirme e carregue em enviar.</p></div>
+   <div class="wa-grid" style="margin-top:10px">${gerLista(dia).map(x=>`<article class="panel wa"><div class="ph"><div><b>${x.l}</b><br><small class="muted">${x.n===1?"1 transporte":x.n+" transportes"} em ${fmtD(dia)}</small></div>${ad?`<button class="btn sm ghost" data-act="gerEdit" data-a="${x.g}">Destinatários</button>`:""}</div>
+      ${x.dest.map(d=>`<div class="row" style="justify-content:space-between;gap:8px;margin-top:8px"><div><b>${esc(d.nome)}</b> ${d.tel?`<small class="num muted">${esc(d.tel)}</small>`:'<span class="chip c-bad">sem telemóvel</span>'}</div><div class="row">${d.av?`<span class="chip ${d.mudou?"c-warn":"c-ok"}">${d.mudou?"Mudou desde as":"Enviado"} ${fmtT(d.av.em)}</span>`:""}${lg&&d.tel?`<button class="btn sm ${d.av&&!d.mudou?"":"pri"}" data-act="gerEnv" data-a="${esc(d.id)}">${d.mudou?"Enviar atualização":d.av?"Reenviar":"Enviar WhatsApp"}</button>`:ad&&!d.tel?`<button class="btn sm" data-act="gerEdit" data-a="${x.g}">Pôr telemóvel</button>`:""}</div></div>`).join("")||`<div class="note warn" style="margin-top:8px"><b>Falta indicar o encarregado geral de ${x.l}.</b> ${ad?`<button class="btn sm" data-act="gerEdit" data-a="${x.g}">Indicar</button>`:"Peça ao administrador."}</div>`}
+      ${x.sp?`<div class="note warn" style="margin-top:8px"><b>Não há programação semanal para este dia.</b> Os transportes aparecem sem o encarregado da obra. Importe a semana antes de enviar.</div>`:""}
+      <pre class="wa-msg" style="max-height:60vh">${esc(x.txt)}</pre></article>`).join("")}</div>`;}
+/* regista o envio em avisosmot/{dia}; cada envio só acrescenta o seu destinatário, para dois gestores poderem enviar ao mesmo tempo */
+async function waRegista(dia,e){const ref=db.doc("avisosmot/"+dia);S.d.avisosmot=S.d.avisosmot||[];let d=S.d.avisosmot.find(x=>x.id===dia);if(!d){d={id:dia};S.d.avisosmot.push(d);}Object.assign(d,e);render();
+  try{await ref.update(e);}catch(x){try{if(x.code!=="not_found")throw x;try{await ref.insert(e);}catch(y){await ref.update(e);}}catch(z){console.error(z);toast("A mensagem abriu, mas o registo do envio não ficou guardado. "+errMsg(z),"bad");}}}
+function waHtml(){if(!S.f.obras.waDia)S.f.obras.waDia=waDiaDef();const dia=S.f.obras.waDia,wp=S.f.obras.waP||"",pm=wp==="mot";
+  const seg=`<div class="seg" role="group" aria-label="A quem enviar" style="margin:0 0 10px">${[["","Encarregados das obras"],["ger","Encarregados gerais"],["mot","Motoristas"]].map(([k,l])=>`<button class="${wp===k?"on":""}" data-act="waPara" data-a="${k}" aria-pressed="${wp===k}">${l}</button>`).join("")}</div>`;
   if(pm)return seg+`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="filters" style="margin:0">${fld("f.obras.waDia","Dia dos transportes",{type:"date"})}${fld("f.ag.area","Área de negócio",{type:"select",opts:[["","Todas"],...optArea()]})}</div>
     <p class="muted" style="margin:0;max-width:60ch">Cada motorista recebe o resumo da sua folha de serviço. O botão abre o WhatsApp com a mensagem pronta; confirme e carregue em enviar.</p></div>`+waMotHtml(dia);
-  return seg+waEncHtml(dia);}
+  return seg+(wp==="ger"?waGerHtml(dia):waEncHtml(dia));}
 function waEncHtml(dia){const D=waDados(dia);
   const head=`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="filters" style="margin:0">${fld("f.obras.waDia","Dia dos transportes",{type:"date"})}</div>
     <p class="muted" style="margin:0;max-width:60ch">O botão abre o WhatsApp com o número e a mensagem prontos; confirme e carregue em enviar. Fica registado quem já foi avisado.</p></div>`;
@@ -3553,6 +3586,7 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
       <div class="grid g2" style="margin-top:8px">${fld("modal.f.oIni","Entra em oficina",{type:"date",req:true})}${fld("modal.f.oFim","Data de fim",{type:"date",hint:"Opcional. Sem data, fica indisponível até indicar a saída."})}${fld("modal.f.oObs","Observações",{ph:"Opcional (ex.: oficina, avaria)"})}</div>
       <button class="btn pri" data-act="ppOfiAdd" style="margin-top:8px">Enviar para oficina</button>`;})()}</div></section>
      ${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,`<button class="btn" data-act="close">Fechar</button>`);}
+  if(m.t==="gerEdit")return wrap(`<h2>Encarregado geral · ${GER.find(x=>x[0]===m.g)[1]}</h2>`,`<p class="muted" style="margin-top:0">Quem recebe o resumo. Sem telemóvel indicado, usa-se o da ficha do encarregado com o mesmo nome.</p><div class="grid g2">${[0,1,2].map(i=>fld("modal.f.n"+i,`Nome ${i+1}`)+fld("modal.f.t"+i,`Telemóvel ${i+1}`)).join("")}</div>${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,`<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="doGerEdit">Guardar</button>`,true);
   if(m.t==="motEdit")return wrap(`<h2>${m.mid?"Editar motorista":"Novo motorista"}</h2>`,`<div class="grid g2">${fld("modal.f.nome","Nome",{req:true})}${fld("modal.f.empresa","Empresa",{type:"select",opts:EMPRESAS})}${fld("modal.f.nFunc","Nº de funcionário")}${fld("modal.f.contacto","Contacto")}</div>${m.mid?fld("modal.f.ativo","Ativo",{type:"check",hint:"Ao inativar, o motorista sai da viatura onde está."}):""}${m.err?`<div class="note bad">${esc(m.err)}</div>`:""}`,`<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="doMotEdit">Guardar</button>`,true);
   if(m.t==="expPlano"){const f=m.f;
     const md=f.modelo,pl=md==="plano",ob=md==="obra"||md==="asseg"?expObrasLista(f.de,f.a):null,off=f.obOff||(f.obOff=[]);
@@ -4033,9 +4067,18 @@ const A={
   waMotTel(id){const F=waMotDados(S.f.obras.waDia).find(x=>x.id===id);if(!F||!F.mot)return;A.motEdit(F.doc?F.doc.id:"");if(!F.doc){const v=F.vl[0].v;Object.assign(S.modal.f,{nome:F.mot,empresa:(v&&vEmpresa(v))||S.modal.f.empresa});}render();},
   async waMotEnv(id){const dia=S.f.obras.waDia,F=waMotDados(dia).find(x=>x.id===id);if(!F||!F.tel||!can.log())return;
     window.open(`https://wa.me/${waTel(F.tel)}?text=${encodeURIComponent((F.mudou?"*ATUALIZAÇÃO – substitui a mensagem anterior*\n\n":"")+F.msg)}`,"_blank","noopener");
-    const e={[id]:{em:nowISO(),por:S.me.id,h:F.h,l:F.l}},ref=db.doc("avisosmot/"+dia);S.d.avisosmot=S.d.avisosmot||[];let d=S.d.avisosmot.find(x=>x.id===dia);if(!d){d={id:dia};S.d.avisosmot.push(d);}Object.assign(d,e);render();
-    /* um registo por dia; cada envio só acrescenta o seu motorista, para dois gestores poderem enviar ao mesmo tempo */
-    try{await ref.update(e);}catch(x){try{if(x.code!=="not_found")throw x;try{await ref.insert(e);}catch(y){await ref.update(e);}}catch(z){console.error(z);toast("A mensagem abriu, mas o registo do envio não ficou guardado. "+errMsg(z),"bad");}}},
+    await waRegista(dia,{[id]:{em:nowISO(),por:S.me.id,h:F.h,l:F.l}});},
+  async gerEnv(id){const dia=S.f.obras.waDia;if(!can.log())return;let x,d;for(const y of gerLista(dia)){const z=y.dest.find(q=>q.id===id);if(z){x=y;d=z;}}if(!d||!d.tel)return;
+    const t=`${d.mudou?"*ATUALIZAÇÃO – substitui a mensagem anterior*\n\n":""}Olá ${d.nome},\n${x.txt}`,u=`https://wa.me/${waTel(d.tel)}`,url=u+"?text="+encodeURIComponent(t);
+    /* um link demasiado comprido pode não abrir: nesse caso copia-se a mensagem e abre-se só a conversa */
+    if(url.length>7000){try{await navigator.clipboard.writeText(t);}catch(e){toast("A mensagem é demasiado longa para abrir pronta e não foi possível copiá-la. Copie-a do cartão.","bad");return;}toast("Mensagem longa: já está copiada. Cole-a na conversa com Ctrl+V.");window.open(u,"_blank","noopener");}
+    else window.open(url,"_blank","noopener");
+    await waRegista(dia,{[id]:{em:nowISO(),por:S.me.id,h:x.h}});},
+  gerEdit(g){if(realRole()!=="admin")return;const L=(CFG().encGerais||{})[g]||GER_DEF[g],f={};[0,1,2].forEach(i=>{f["n"+i]=L[i]?.nome||"";f["t"+i]=L[i]?.tel||"";});S.modal={t:"gerEdit",g,f};render();},
+  async doGerEdit(){const m=S.modal,f=m.f;if(realRole()!=="admin")return;const L=[0,1,2].map(i=>({nome:encLimpo(f["n"+i]),tel:String(f["t"+i]||"").trim()})).filter(x=>x.nome||x.tel);
+    if(L.some(x=>!x.nome)){m.err="Indique o nome de cada destinatário.";return render();}const mau=L.find(x=>x.tel&&!telMov(x.tel));if(mau){m.err=`O telemóvel de ${mau.nome} não é válido.`;return render();}
+    if(new Set(L.map(x=>normNome(x.nome))).size<L.length){m.err="Há um nome repetido.";return render();}
+    await W(()=>db.doc("cfg/geral").set({...CFG(),encGerais:{...GER_DEF,...(CFG().encGerais||{}),[m.g]:L},alteradoEm:nowISO(),alteradoPor:S.me.id}),"Destinatários guardados.");S.cfgF=null;S.modal=null;render();},
   waEnv(id){const dia=S.f.obras.waDia;const D=waDados(dia);const x=D.lista.find(y=>y.id===id);if(!x||!x.enc.telemovel||!D.w)return;
     window.open(`https://wa.me/${waTel(x.enc.telemovel)}?text=${encodeURIComponent(waMsg(x,dia))}`,"_blank","noopener");
     const w=D.w,av={...(w.avisos||{})};av[dia]={...(av[dia]||{}),[id]:{em:nowISO(),por:S.me.id}};w.avisos=av;render();
