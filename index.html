@@ -770,16 +770,20 @@ function extId(p){const r=p.recurso||{};return "ext:"+[r.transportadoraId||"",p.
 /* carro do plano onde o pedido está: viatura própria, contrato ou veículo externo */
 const pVid=p=>!p.recurso?null:p.recurso.viaturaId||(p.recurso.origem==="externa"?extId(p):null);
 const viaDe=vid=>M.via[vid]||(S._extV&&S._extV[vid])||null;
-function planoExt(d){S._extV={};if(!d.ext.length)return d;const f=S.f.ag,m=groupBy(d.ext,extId),cs=[],n={};
+function planoExt(d,tudo){S._extV={};if(!d.ext.length)return d;const f=S.f.ag,m=groupBy(d.ext,extId),cs=[],n={};
   d.grupos.forEach(g=>g.cards.forEach(c=>{if(c.v.sub){const k=normNome(c.v.subNome||"");n[k]=Math.max(n[k]||0,+String(c.v.id).split(":").pop()||0);}}));
   [...m].forEach(([id,peds])=>{const r=peds[0].recurso,nm=M.tr[r.transportadoraId]?.nome||"Transportador por indicar",k=normNome(nm);n[k]=(n[k]||0)+1;
     const ar=[...new Set(peds.map(pedArea))],v={id,ident:`Subcontratado: ${nm} (${n[k]})`,matricula:"",extMat:String(r.matricula||"").trim(),motorista:String(r.motorista||"").trim(),equipamentoId:id.split("~")[1]||"",tipoTxt:"Tipo por indicar",disponibilidade:"disponivel",ativo:true,sub:true,ext:true,subNome:nm,trId:r.transportadoraId||null,serv:ar.length===1?ar[0]:ar.includes(f.area)?f.area:ar[0],de:d.dia,ate:d.dia};
     S._extV[id]=v;cs.push({v,peds});});
-  const fvq=normNome(f.viaQ||""),ver=cs.filter(({v})=>!f.viatura&&!f.soDisp&&(!fvq||normNome(v.extMat+" "+viaTxtN(v)).qInc(fvq))&&(!f.eq||vEqs(v).some(e=>eqIn(f.eq,e))));
+  const fvq=normNome(f.viaQ||""),ver=cs.filter(({v})=>!f.viatura&&(tudo||!f.soDisp)&&(!fvq||normNome(v.extMat+" "+viaTxtN(v)).qInc(fvq))&&(!f.eq||vEqs(v).some(e=>eqIn(f.eq,e))));
   const ord=id=>{const e=M.eq[id];return e?(M.cat[e.categoriaId]?.ordem??9)*100+(e.ordem??99):9999;};
   const G=d.grupos.map(g=>({...g,cards:g.cards.slice()}));
   ver.forEach(c=>{const k=vEqs(c.v)[0]||"";let g=G.find(x=>x.k===k);if(!g){g={k,nome:k?eqName(k):"Sem tipo de equipamento definido",cards:[]};const i=G.findIndex(x=>ord(x.k)>ord(k)||ord(x.k)===ord(k)&&x.k.localeCompare(k)>0);G.splice(i<0?G.length:i,0,g);}g.cards.push(c);});
   return{...d,grupos:G,ext:[]};}
+/* o mesmo nas exportações, que correm outros dias: não mexe nos carros do ecrã */
+function planoExtExp(d){const k=S._extV;try{return planoExt(d,true);}finally{S._extV=k;}}
+/* nome do carro externo nas exportações: "Subcontratado: X (1) · matrícula" */
+const viaNome=v=>v.ext?[v.ident,v.extMat].filter(Boolean).join(" · "):v.matricula||v.ident;
 const eSub=vid=>String(vid||"").startsWith("sub:");
 const subNoDia=(v,dia)=>!v.sub||(v.de<=dia&&dia<=v.ate);
 const subPer=v=>`${fmtD(v.de)} a ${fmtD(v.ate)}`;
@@ -2670,7 +2674,7 @@ function planoHtml(){S._cfPed=cfPorPed();const d=planoExt(planoData());const FT=
   const tot=d.grupos.reduce((s,g)=>s+g.cards.length,0),comC=d.grupos.reduce((s,g)=>s+g.cards.filter(c=>c.peds.length).length,0);
   return `<div class="pc-head"><div><span class="pc-title">Plano de cargas</span> <span class="pc-date num">${d.dia.slice(8)} / ${d.dia.slice(5,7)} / ${d.dia.slice(0,4)}</span> <span class="muted">${DIAS[dow(d.dia)]}</span>${vista==="cards"&&(d.grupos.length+(d.porAtribuir.length?1:0)+(d.ext.length?1:0))>1?` <label class="pc-go"><span class="muted">Ir para</span> <select class="no-cbx" data-pcgo="1" aria-label="Ir para o tipo de viatura"><option value="">Tipo de viatura…</option>${d.porAtribuir.length?`<option value="pcg_pa">Por atribuir (${d.porAtribuir.length})</option>`:""}${d.ext.length?`<option value="pcg_ex">Veículos externos (${d.ext.length})</option>`:""}${d.grupos.map((g,i)=>`<option value="pcg_${i}">${esc(g.nome)} (${g.cards.length})</option>`).join("")}</select></label>`:""}</div>
    <div class="row"><span class="sum">${d.n} transporte(s) · ${comC} de ${tot} viaturas com cargas${d.porAtribuir.length?` · ${d.porAtribuir.length} por atribuir`:""}</span>${S._pre&&can.log()?`<button class="btn sm pri" data-act="subNovo" data-a="">+ Adicionar transportador</button>`:""}${S._fin||S._uni?"":`<button class="btn sm" data-act="expPlano" data-a="pdf">Exportar PDF</button><button class="btn sm" data-act="expPlano" data-a="xlsx">Exportar Excel</button>`}<div class="seg" role="group" aria-label="Vista do plano"><button class="${vista==="cards"?"on":""}" data-act="planoVista" data-a="cards" aria-pressed="${vista==="cards"}">Cartões</button><button class="${vista==="lista"?"on":""}" data-act="planoVista" data-a="lista" aria-pressed="${vista==="lista"}">Lista</button><button class="${vista==="ocup"?"on":""}" data-act="planoVista" data-a="ocup" aria-pressed="${vista==="ocup"}">Ocupação</button></div></div></div>
-  ${vista==="ocup"?ocupacaoHtml(planoData({soArea:true})):vista==="lista"?planoLista(d,tot):`
+  ${vista==="ocup"?ocupacaoHtml(planoExt(planoData({soArea:true}))):vista==="lista"?planoLista(d,tot):`
   ${!tot&&!d.ext.length&&!d.porAtribuir.length?`<div class="empty">${unidadesPlano().length?"Nenhuma viatura ou transporte corresponde aos filtros neste dia.":"Ainda não há viaturas na frota própria. Importe as listas de viaturas em Frota própria."}</div>`:""}
   ${(d.porAtribuir.length||d.ext.length)?`<div class="pc-grid">${d.porAtribuir.length?`<span id="pcg_pa" class="pc-anc"></span>`+planoCard({id:"_pa"},d.porAtribuir,d,{titulo:"Por atribuir",sub:"Transportes agendados para o dia sem viatura própria nem transportadora",cls:"pa",sem:true}):""}${d.ext.length?`<span id="pcg_ex" class="pc-anc"></span>`+planoCard({id:"_ex"},d.ext,d,{titulo:"Veículos externos",sub:[...new Set(d.ext.map(p=>M.tr[p.recurso?.transportadoraId]?.nome).filter(Boolean))].join(" · "),cls:"ex",sem:true}):""}</div>`:""}
   ${d.grupos.map((g,gi)=>{const sp=g.cards.filter(c=>ehSuplente(c.v,c.peds,d.dia)),pr=g.cards.filter(c=>!sp.includes(c)),op=!!(S.supOpen&&S.supOpen[g.k||"_"]),srch=!!String(S.f.ag.viaQ||"").trim();
@@ -2732,9 +2736,9 @@ function planoLista(d,tot){if(!tot&&!d.ext.length&&!d.porAtribuir.length)return 
 /* plano de cargas: sempre todas as cargas agendadas (qualquer fase do planeamento), sem escolha de estados */
 const EXP_AG=[...PLAN,"Em execução","Concluído"],EXP_PEND=["Pendente de aprovação","Aprovado","Por agendar"];
 /* todas: também as viaturas sem carga. A escolha da janela vale mais do que os filtros "Só viaturas com cargas" e "Só viaturas disponíveis" do ecrã, que a contrariavam */
-function expPlanoCards(dia,est,todas){const f=S.f.ag,keep={data:f.data,soCargas:f.soCargas,soDisp:f.soDisp};f.data=dia;f.soCargas=false;if(!todas)f.soDisp=false;let d;try{d=planoData({comPendentes:true});}finally{Object.assign(f,keep);}const ok=p=>est.includes(estV(p));
+function expPlanoCards(dia,est,todas,wa){const f=S.f.ag,keep={data:f.data,soCargas:f.soCargas,soDisp:f.soDisp};f.data=dia;f.soCargas=false;if(!todas)f.soDisp=false;let d;try{d=planoData({comPendentes:true});if(!wa)d=planoExtExp(d);}finally{Object.assign(f,keep);}const ok=p=>est.includes(estV(p));
   const cards=[];const pa=d.porAtribuir.filter(ok),ex=d.ext.filter(ok);if(pa.length)cards.push({t1:"POR ATRIBUIR",t2:"Pedidos sem viatura",peds:pa});if(ex.length)cards.push({t1:"VEÍCULOS EXTERNOS",t2:"",ext:true,peds:ex});
-  d.grupos.forEach(g=>g.cards.forEach(c=>{const v=c.v;cards.push({t1:`${v.matricula||v.ident}${v.virtual?" "+v.pm.id:""}   ${vTag(v)}`,t2:[vReboques(v),v.sub?"de "+subPer(v):(v.virtual?v.pm.mot:v.motorista)||"sem motorista"].filter(Boolean).join("  -  "),peds:c.peds.filter(ok),v});}));
+  d.grupos.forEach(g=>g.cards.forEach(c=>{const v=c.v;cards.push({t1:`${viaNome(v)}${v.virtual?" "+v.pm.id:""}   ${vTag(v)}`,t2:[vReboques(v),v.sub?"de "+subPer(v):(v.virtual?v.pm.mot:v.motorista)||"sem motorista"].filter(Boolean).join("  -  "),peds:c.peds.filter(ok),v});}));
   return{dia,cards:todas?cards:cards.filter(c=>c.peds.length)};}
 /* ========== FOLHA DO MOTORISTA (modelo 1 em PDF: uma folha por motorista e dia, para imprimir e entregar) ========== */
 /* DTO e contacto da ficha da obra (Obras/Clientes). O contacto é texto livre ("nome e telefone"): separa o número; se o nome for de outra pessoa, mostra o texto todo */
@@ -2750,7 +2754,7 @@ function pedEncs(p,dia){const tel=e=>e?String(e.telemovel||e.extensao||"").trim(
   ((w&&w.linhas)||[]).forEach(l=>{if(l.sem||!l.encId||!M.enc[l.encId])return;if(((l.dias||{})[dia]||[]).some(e=>e.tipo==="obra"&&(e.obraId||(obraEstado(e.codigo).o||{}).id)===oid)){const e=M.enc[l.encId];out.set(l.encId,{nome:String(e.nome||"").replace(/\([^)]*\)/g,"").trim(),tel:tel(e)});}});
   return out.size?[...out.values()]:obraDto(M.obra[oid]);}
 /* tipo da viatura na folha: sem tipo definido, não aparece nada */
-const folhaTipo=v=>vTag(v).split(" · ").filter(x=>x&&x!=="Sem tipo definido").join(" · ");
+const folhaTipo=v=>vTag(v).split(" · ").filter(x=>x&&x!=="Sem tipo definido"&&x!=="Tipo por indicar").join(" · ");
 function folhaDesc(p){if(p.tipo==="viatura")return String(p.instrucoes||"").trim();
   if(p.tipo==="maquina")return (p.maquinas||[]).map(maqDesc).filter(Boolean).join("\n");
   if(p.tipo==="massas")return massasTxt(p.massas?{...p.massas,encarregado:""}:null);
@@ -2768,9 +2772,9 @@ function folhaEntrada(peds,dia){const h=peds.map(p=>{if(!p.previstoInicio)return
 /* Agrupa por motorista: se fizer serviços em mais do que uma viatura no dia, sai uma só folha com todos. Sem motorista, agrupa por viatura. */
 function folhasDia(D){const G=new Map(),vaz=[];
   const add=(k,via,curta,mot,ps,vl)=>{if(!G.has(k))G.set(k,{k,vias:[],vl:[],mot,peds:[],de:new Map()});const g=G.get(k);if(!g.vias.includes(via)){g.vias.push(via);g.vl.push(vl);}ps.forEach(p=>{g.peds.push(p);g.de.set(p.id,curta);});};
-  D.cards.forEach(c=>{if(c.v){const v=c.v,curta=v.matricula||v.ident,vl={v,pl:curta,sub:!!v.sub,txt:[folhaTipo(v),vReboques(v)].filter(Boolean).join(" · ")},via=[vl.pl,vl.txt].filter(Boolean).join(" · ");
+  D.cards.forEach(c=>{if(c.v){const v=c.v,curta=viaNome(v),vl={v,pl:curta,sub:!!v.sub,txt:[folhaTipo(v),vReboques(v)].filter(Boolean).join(" · ")},via=[vl.pl,vl.txt].filter(Boolean).join(" · ");
       if(!c.peds.length){vaz.push({dia:D.dia,via,vl:[vl],mot:vMot(v),ent:"",serv:[]});return;}
-      c.peds.forEach(p=>{const mot=String((p.recurso&&p.recurso.motorista)||vMot(v)||"").trim();add(mot?"m|"+normNome(mot):"v|"+v.id,via,curta,mot,[p],vl);});}
+      c.peds.forEach(p=>{const mot=String((p.recurso&&p.recurso.motorista)||vMot(v)||"").trim();add(v.ext?(mot?`e|${v.trId||""}|${normNome(mot)}`:`x|${v.trId||""}|${v.extMat||v.id}`):mot?"m|"+normNome(mot):"v|"+v.id,via,curta,mot,[p],vl);});}
     else if(c.ext)c.peds.forEach(p=>{const r=p.recurso,mot=String(r.motorista||"").trim(),tr=r.transportadoraId||"";add(mot?`e|${tr}|${normNome(mot)}`:`x|${tr}|${r.matricula||p.id}`,[r.matricula,M.tr[tr]?.nome||"Veículo externo"].filter(Boolean).join(" · "),r.matricula||"",mot,[p],{trId:tr,pl:r.matricula||"",sub:true,txt:M.tr[tr]?.nome||"Veículo externo"});});});
   return [...G.values()].map(g=>{const v2=g.vias.length>1;if(v2)g.peds.sort((a,b)=>String(a.previstoInicio||"").localeCompare(String(b.previstoInicio||"")));
     return{k:g.k,dia:D.dia,via:g.vias.join("  +  "),vl:g.vl,mot:g.mot,ent:folhaEntrada(g.peds,D.dia),serv:g.peds.map(p=>({...folhaServ(p,D.dia),via:v2?g.de.get(p.id):""}))};}).concat(vaz);}
@@ -2853,7 +2857,7 @@ async function exportPlano(fmt,o={}){const de=o.de||S.f.ag.data,ate=o.a||de;cons
   toast("A preparar o ficheiro…");
   try{if(fmt==="xlsx"){await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
       const aoa=[["Plano de cargas",per],["Gerado em",gerado],["Filtros",fl],[],["Data","Viatura","Tipo","Reboque","Motorista","Entrada ao serviço","Nº do pedido","Local de carga","Hora de carga estimada / em obra","Local de descarga / trabalho","Descrição","Observações","Encarregado da obra","Contacto","Estado","Carga combinada"]];
-      DD.forEach(D=>{const E=new Map();folhasDia(D).forEach(F=>F.serv.forEach(z=>E.set(z.p.id,F.ent)));D.cards.forEach(c=>{if(!c.peds.length){aoa.push([fmtD(D.dia),c.t1,"",c.t2]);return;}c.peds.forEach(p=>{const z=folhaServ(p,D.dia),r=p.recurso||{};aoa.push([fmtD(D.dia),c.v?(c.v.matricula||c.v.ident):c.ext?(r.matricula||M.tr[r.transportadoraId]?.nome||c.t1):c.t1,c.v?folhaTipo(c.v):c.ext?(M.tr[r.transportadoraId]?.nome||""):"",c.v?vReboques(c.v):"",c.v||c.ext?(r.motorista||vMot(c.v)):"",E.get(p.id)||"",numT(p),z.lc,z.hc,z.ld,z.desc,z.obs,z.enc,z.tel,estV(p),p.combId?`${p.combIdx||"?"} de ${p.combTot||"?"}, com ${combSib(p).filter(x=>x.id!==p.id).map(numT).join(", ")}`:""]);});});});
+      DD.forEach(D=>{const E=new Map();folhasDia(D).forEach(F=>F.serv.forEach(z=>E.set(z.p.id,F.ent)));D.cards.forEach(c=>{if(!c.peds.length){aoa.push([fmtD(D.dia),c.t1,"",c.t2]);return;}c.peds.forEach(p=>{const z=folhaServ(p,D.dia),r=p.recurso||{};aoa.push([fmtD(D.dia),c.v?viaNome(c.v):c.ext?(r.matricula||M.tr[r.transportadoraId]?.nome||c.t1):c.t1,c.v?folhaTipo(c.v):c.ext?(M.tr[r.transportadoraId]?.nome||""):"",c.v?vReboques(c.v):"",c.v||c.ext?(r.motorista||vMot(c.v)):"",E.get(p.id)||"",numT(p),z.lc,z.hc,z.ld,z.desc,z.obs,z.enc,z.tel,estV(p),p.combId?`${p.combIdx||"?"} de ${p.combTot||"?"}, com ${combSib(p).filter(x=>x.id!==p.id).map(numT).join(", ")}`:""]);});});});
       if(aoa.length===5)aoa.push(["","Sem cargas agendadas para as datas escolhidas."]);
       const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[11,14,22,18,22,10,16,28,12,28,44,36,24,14,16,30].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Plano");
       await saveFile(nomeF+".xlsx",new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})]));return;}
@@ -2877,42 +2881,46 @@ function pedSitDia(p,dia){if(["Rascunho","Devolvido para correção","Rejeitado"
 const expTipo=p=>p.equipamentoId?eqName(p.equipamentoId)+(p.variante?" · "+p.variante:""):(M.cat[catOf(p)]?.nome||TIPO_SHORT[p.tipo]||"Sem tipo");
 const expDesc=p=>p.tipo==="viatura"?pedPerTxt(p):matDesc(p)||"";function expHoraPed(p,dia){if(p.tipo==="viatura"&&p.periodoInicio)return pedJan(p,pedDiaCons(p,dia),dia).ini.slice(11);const i=p.pretendidaEm||p.periodoInicio;return !i||p.pretendidaSemHora?"—":fmtT(i);}
 const expHoraAg=(p,dia)=>p.previstoInicio?(dayKey(p.previstoInicio)===dia?fmtT(p.previstoInicio):fmtD(dayKey(p.previstoInicio)).slice(0,5)+" "+fmtT(p.previstoInicio)):"";
-function expCarro(p){const r=p.recurso||{};if(emViatura(p)){const v=M.via[r.viaturaId]||viaturasAll().find(x=>x.id===r.viaturaId)||{};return{via:v.matricula||v.ident||"Viatura",tipo:v.id?vTag(v):"",mot:r.motorista||(v.virtual?v.pm.mot:v.motorista)||"",ext:!!v.sub};}
-  return{via:[M.tr[r.transportadoraId]?.nome||"Veículo externo",r.matricula].filter(Boolean).join(" · "),tipo:expTipo(p),mot:r.motorista||"",ext:true};}
+function expExtDia(dia){const f=S.f.ag,k={data:f.data,soCargas:f.soCargas,soDisp:f.soDisp};Object.assign(f,{data:dia,soCargas:false,soDisp:false});let d;try{d=planoExtExp(planoData());}finally{Object.assign(f,k);}
+  const m=new Map();d.grupos.forEach(g=>g.cards.forEach(c=>{if(c.v.ext)m.set(c.v.id,c.v);}));return m;}
+function expCarro(p,X){const r=p.recurso||{};if(emViatura(p)){const v=M.via[r.viaturaId]||viaturasAll().find(x=>x.id===r.viaturaId)||{};return{via:v.matricula||v.ident||"Viatura",tipo:v.id?vTag(v):"",mot:r.motorista||(v.virtual?v.pm.mot:v.motorista)||"",ext:!!v.sub};}
+  const ev=X&&X.get(extId(p));if(ev)return{via:viaNome(ev),tipo:folhaTipo(ev)||expTipo(p),mot:r.motorista||"",ext:true};
+  return{via:["Subcontratado: "+(M.tr[r.transportadoraId]?.nome||"Transportador por indicar"),r.matricula].filter(Boolean).join(" · "),tipo:expTipo(p),mot:r.motorista||"",ext:true};}
 /* pedidos de um dia, por obra: [{k,nome,L:[situação]}] */
 function expObrasDia(dia,off){const m=new Map();agFilt(scope()).forEach(p=>{const s=pedSitDia(p,dia);if(!s)return;const k=pedGrpKey(p);if(off&&off.includes(k))return;if(!m.has(k))m.set(k,{k,nome:destTxt(p),L:[]});m.get(k).L.push(s);});
   const h=s=>expHoraAg(s.p,dia)||expHoraPed(s.p,dia);return [...m.values()].map(o=>({...o,L:o.L.sort((a,b)=>(a.ok?0:1)-(b.ok?0:1)||h(a).localeCompare(h(b))||numT(a.p).localeCompare(numT(b.p)))})).sort((a,b)=>a.nome.localeCompare(b.nome,"pt",{numeric:true}));}
 function expObrasLista(de,ate){const m=new Map();if(de&&ate)expDias(de,ate).forEach(d=>expObrasDia(d).forEach(o=>m.set(o.k,o.nome)));return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],"pt",{numeric:true}));}
 const expPl=(n,a,b)=>`${n} ${n===1?a:b}`;
-function expModObra(dias,off){const B=[],R=[],V=[];dias.forEach(dia=>{const O=expObrasDia(dia,off),all=O.flatMap(o=>o.L),f=all.filter(s=>!s.ok).length;
+function expModObra(dias,off){const B=[],R=[],V=[];dias.forEach(dia=>{const X=expExtDia(dia),O=expObrasDia(dia,off),all=O.flatMap(o=>o.L),f=all.filter(s=>!s.ok).length;
     B.push({t:"dia",txt:expDiaTxt(dia)},{t:"kpi",it:[["Obras",O.length],["Pedidos",all.length],["Assegurados",all.length-f,"ok"],["Sem carro",f,f?"bad":"ok"]]});if(!O.length)B.push({t:"txt",txt:"Sem pedidos para este dia."});
     O.forEach(o=>{const n=o.L.length,ff=o.L.filter(s=>!s.ok).length;const T=[...groupBy(o.L,s=>expTipo(s.p)).entries()].map(([t,L])=>({t,n:L.length,ok:L.filter(s=>s.ok).length}));
       B.push({t:"h",txt:o.nome,sub:ff?`${expPl(ff,"pedido sem carro","pedidos sem carro")} em ${n}`:`${expPl(n,"pedido, assegurado","pedidos, todos assegurados")}`,tom:ff?"bad":"ok"},
         {t:"tab",peq:true,head:["Tipo de viatura pedida","Pedidos","Assegurados","Em falta"],w:[90,25,28,25],rows:T.map(x=>({c:[x.t,x.n,x.ok,x.n-x.ok],tom:x.n>x.ok?"bad":"",col:3}))});
-      const linha=s=>{const c=s.rec?expCarro(s.p):null;return [c?c.via:"SEM CARRO",c?c.tipo:expTipo(s.p),c?c.mot:"",s.noDia||s.rec?expHoraAg(s.p,dia):expHoraPed(s.p,dia),numT(s.p),expDesc(s.p),[estV(s.p),s.obs].filter(Boolean).join(" · ")];};
+      const linha=s=>{const c=s.rec?expCarro(s.p,X):null;return [c?c.via:"SEM CARRO",c?c.tipo:expTipo(s.p),c?c.mot:"",s.noDia||s.rec?expHoraAg(s.p,dia):expHoraPed(s.p,dia),numT(s.p),expDesc(s.p),[estV(s.p),s.obs].filter(Boolean).join(" · ")];};
       B.push({t:"tab",head:["Viatura","Tipo","Motorista","Hora","Nº pedido","Pedido","Estado"],w:[34,46,36,20,36,68,41],rows:o.L.map(s=>({c:linha(s),tom:s.ok?"":"bad"}))});
       T.forEach(x=>R.push({c:[fmtD(dia),o.nome,x.t,x.n,x.ok,x.n-x.ok],tom:x.n>x.ok?"bad":"",col:5}));o.L.forEach(s=>V.push({c:[fmtD(dia),o.nome,...linha(s)],tom:s.ok?"":"bad"}));});});
   return{B,F:[{n:"Resumo por obra",head:["Data","Obra","Tipo de viatura pedida","Pedidos","Assegurados","Em falta"],w:[12,34,34,10,13,10],rows:R},{n:"Carros por obra",head:["Data","Obra","Viatura","Tipo","Motorista","Hora","Nº pedido","Pedido","Estado"],w:[12,34,20,30,24,12,24,50,34],rows:V}]};}
-function expModAsseg(dias,off){const B=[],P=[],R=[];dias.forEach(dia=>{const O=expObrasDia(dia,off),all=O.flatMap(o=>o.L),f=all.filter(s=>!s.ok).length;
+function expModAsseg(dias,off){const B=[],P=[],R=[];dias.forEach(dia=>{const X=expExtDia(dia),O=expObrasDia(dia,off),all=O.flatMap(o=>o.L),f=all.filter(s=>!s.ok).length;
     B.push({t:"dia",txt:expDiaTxt(dia)},{t:"kpi",it:[["Pedidos",all.length],["Assegurados",all.length-f,"ok"],["Não assegurados",f,f?"bad":"ok"],["Taxa",all.length?Math.round((all.length-f)/all.length*100)+"%":"—"]]});if(!O.length)B.push({t:"txt",txt:"Sem pedidos para este dia."});
-    O.forEach(o=>{const n=o.L.length,ok=o.L.filter(s=>s.ok).length;const linha=s=>{const c=s.rec?expCarro(s.p):null;return [numT(s.p),expTipo(s.p),expDesc(s.p),expHoraPed(s.p,dia),c?[c.via,c.mot].filter(Boolean).join(" · ")+" · "+expHoraAg(s.p,dia):"—",[estV(s.p),s.obs].filter(Boolean).join(" · "),s.ok?"Assegurado":"Não assegurado"];};
+    O.forEach(o=>{const n=o.L.length,ok=o.L.filter(s=>s.ok).length;const linha=s=>{const c=s.rec?expCarro(s.p,X):null;return [numT(s.p),expTipo(s.p),expDesc(s.p),expHoraPed(s.p,dia),c?[c.via,c.mot].filter(Boolean).join(" · ")+" · "+expHoraAg(s.p,dia):"—",[estV(s.p),s.obs].filter(Boolean).join(" · "),s.ok?"Assegurado":"Não assegurado"];};
       B.push({t:"h",txt:o.nome,sub:`${ok} de ${expPl(n,"pedido assegurado","pedidos assegurados")}`,tom:ok<n?"bad":"ok"},{t:"tab",head:["Nº pedido","Tipo","Pedido","Hora","Agendado","Estado","Situação"],w:[36,42,64,16,54,38,31],rows:o.L.map(s=>({c:linha(s),tom:s.ok?"ok":"bad",col:6}))});
       R.push({c:[fmtD(dia),o.nome,n,ok,n-ok],tom:ok<n?"bad":"ok",col:4});o.L.forEach(s=>P.push({c:[fmtD(dia),o.nome,...linha(s)],tom:s.ok?"ok":"bad",col:8}));});});
   return{B,F:[{n:"Pedidos",head:["Data","Obra","Nº pedido","Tipo","Pedido","Hora pedida","Agendado","Estado","Situação"],w:[12,34,24,30,50,12,40,34,18],rows:P},{n:"Resumo por obra",head:["Data","Obra","Pedidos","Assegurados","Não assegurados"],w:[12,34,10,13,17],rows:R}]};}
 /* disp = viatura disponível: tem serviço no dia, ou tem motorista presente e não está em oficina, manutenção ou indisponível */
 /* mesmas contas da vista Ocupação; os filtros "só com cargas/disponíveis" não se aplicam, para o total da frota não mudar */
-function expOcupDia(dia){const f=S.f.ag,keep={data:f.data,soCargas:f.soCargas,soDisp:f.soDisp};f.data=dia;f.soCargas=false;f.soDisp=false;let d;try{d=planoData({soArea:true});}finally{Object.assign(f,keep);}
+function expOcupDia(dia){const f=S.f.ag,keep={data:f.data,soCargas:f.soCargas,soDisp:f.soDisp};f.data=dia;f.soCargas=false;f.soDisp=false;let d;try{d=planoExtExp(planoData({soArea:true}));}finally{Object.assign(f,keep);}
   const C=d.grupos.flatMap(g=>g.cards.map(c=>{const o=ocupacao(c.v.id,dia);return{g:g.nome,v:c.v,o,disp:o.n>0||!ehSuplente(c.v,[],dia)};}));const sm=L=>{const J=+CFG().jornadaH||10,h=L.reduce((t,c)=>t+c.o.ref,0);return{n:L.length,disp:L.filter(c=>c.disp).length,h,cap:L.length*J,pct:L.length?h/(L.length*J):0,us:L.filter(c=>c.o.ref>0).length,ext:L.filter(c=>c.o.est==="warn").length,max:L.filter(c=>c.o.est==="bad").length};};
   const T=new Map(),tr=(id,nm)=>{const k=id||normNome(nm);if(!T.has(k))T.set(k,{nome:M.tr[id]?.nome||nm||"Transportador por indicar",sv:{},car:0,com:0,serv:0});return T.get(k);};
   viaturasAll().filter(v=>v.sub&&v.ativo!==false&&subNoDia(v,dia)&&areaOk(v,f)).forEach(v=>{const x=tr(v.trId,v.subNome),sn=servNome(v.serv)||"Por definir";x.car++;x.sv[sn]=(x.sv[sn]||0)+1;if(ocupacao(v.id,dia).n)x.com++;});
-  scope().filter(p=>[...PLAN,"Em execução","Concluído"].includes(p.estado)&&diasDoPedido(p).includes(dia)).forEach(p=>{const r=p.recurso||{};if(emViatura(p)){const v=eSub(r.viaturaId)?M.via[r.viaturaId]||viaturasAll().find(x=>x.id===r.viaturaId):null;if(v&&areaOk(v,f))tr(v.trId,v.subNome).serv++;}else if(r.origem==="externa"&&!f.area&&!f.fr)tr(r.transportadoraId,"").serv++;});
+  C.filter(c=>c.v.ext).forEach(c=>{const x=tr(c.v.trId,c.v.subNome),sn=servNome(c.v.serv)||"Por definir";x.car++;x.sv[sn]=(x.sv[sn]||0)+1;if(c.o.n)x.com++;x.serv+=c.o.n;});
+  scope().filter(p=>[...PLAN,"Em execução","Concluído"].includes(p.estado)&&diasDoPedido(p).includes(dia)).forEach(p=>{const r=p.recurso||{};if(emViatura(p)){const v=eSub(r.viaturaId)?M.via[r.viaturaId]||viaturasAll().find(x=>x.id===r.viaturaId):null;if(v&&areaOk(v,f))tr(v.trId,v.subNome).serv++;}});
   return{dia,C,t:sm(C),areas:porArea(C,c=>c.v).map(([g,L])=>({g,...sm(L)})),tipos:[...groupBy(C,c=>c.g).entries()].map(([g,L])=>({g,...sm(L)})),tr:[...T.values()].sort((a,b)=>a.nome.localeCompare(b.nome,"pt"))};}
 function expModOcup(dias){const svT=x=>Object.entries(x.sv).map(([k,n])=>`${k}: ${n}`).join(" · ")||"—";const J=+CFG().jornadaH||10,X=+CFG().jornadaMaxH||14,pc=x=>Math.round(x*100)+"%",hh=x=>Math.round(x*10)/10;const D=dias.map(expOcupDia),B=[],car=d=>d.tr.reduce((t,x)=>t+x.car,0);
   const HR=["Data","Total de viaturas","Viaturas disponíveis","Viaturas com serviço","Ocupação da frota","Horas","Capacidade (h)",`Em extensão (+${hTxt(J)})`,`Acima do máximo (+${hTxt(X)})`,"Transportadores subcontratados","Carros subcontratados"];
   const lr=d=>({c:[expDiaTxt(d.dia),d.t.n,d.t.disp,d.t.us,pc(d.t.pct),hh(d.t.h),hh(d.t.cap),d.t.ext,d.t.max,d.tr.length,car(d)],tom:d.t.max?"bad":d.t.ext?"warn":"",col:d.t.max?8:7});const R=D.map(lr);
   if(D.length>1){const s=k=>D.reduce((t,d)=>t+d.t[k],0),m=k=>hh(s(k)/D.length);R.push({c:["Média por dia",m("n"),m("disp"),m("us"),pc(s("cap")?s("h")/s("cap"):0),m("h"),m("cap"),m("ext"),m("max"),hh(D.reduce((t,d)=>t+d.tr.length,0)/D.length),hh(D.reduce((t,d)=>t+car(d),0)/D.length)],neg:true});
     B.push({t:"dia",txt:"Resumo do período"},{t:"tab",head:HR,w:[44,20,24,22,22,18,25,24,26,31,25],rows:R});}
-  const VH=["Viatura","Área","Tipo","Motorista","Serviços","Horas","% da jornada","Situação"],lv=c=>[c.v.matricula||c.v.ident,areaNome(c.v)||"Por definir",vTagB(c.v),(c.v.virtual?c.v.pm.mot:c.v.motorista)||(c.v.sub?"Subcontratado":"—"),c.o.n,hh(c.o.ref),pc(c.o.pct),c.o.lab],tv=c=>c.o.est==="bad"?"bad":c.o.est==="warn"?"warn":"";const VS=[],TS=[],AS=[],SS=[];const lt=x=>[x.g,x.n,x.disp,x.us,hh(x.h),pc(x.pct),x.ext,x.max];
+  const VH=["Viatura","Área","Tipo","Motorista","Serviços","Horas","% da jornada","Situação"],lv=c=>[viaNome(c.v),areaNome(c.v)||"Por definir",vTagB(c.v),(c.v.virtual?c.v.pm.mot:c.v.motorista)||(c.v.sub?"Subcontratado":"—"),c.o.n,hh(c.o.ref),pc(c.o.pct),c.o.lab],tv=c=>c.o.est==="bad"?"bad":c.o.est==="warn"?"warn":"";const VS=[],TS=[],AS=[],SS=[];const lt=x=>[x.g,x.n,x.disp,x.us,hh(x.h),pc(x.pct),x.ext,x.max];
   D.forEach(d=>{const usa=d.C.filter(c=>c.o.ref>0).sort((a,b)=>b.o.ref-a.o.ref);
     B.push({t:"dia",txt:expDiaTxt(d.dia)},{t:"kpi",it:[["Total de viaturas",d.t.n],["Viaturas disponíveis",d.t.disp],["Com serviço",d.t.us],["Ocupação da frota",pc(d.t.pct)],[`Em extensão (+${hTxt(J)})`,d.t.ext,d.t.ext?"warn":"ok"],[`Acima do máximo (+${hTxt(X)})`,d.t.max,d.t.max?"bad":"ok"],["Transp. subcontratados",d.tr.length]]},
       {t:"h",txt:"Por área de negócio"},{t:"tab",head:["Área","Total","Disponíveis","Com serviço","Horas","Ocupação","Em extensão","Acima do máximo"],w:[80,24,28,30,24,28,30,37],rows:d.areas.map(x=>({c:lt(x),tom:x.max?"bad":x.ext?"warn":"",col:x.max?7:6}))},
@@ -3384,7 +3392,7 @@ function waMotMsg(F,semLinks){const mp=(zs,q)=>{const u=semLinks?"":zs.map(z=>ma
     const z=u,ll=(a,x,q)=>x?l(a,x)+mp([z],q):"";return [`*${t}*${num(z)}`,via,...(z.obra?[ll("Local de trabalho",z.ld,"d"),z.hc?`Hora em obra: *${z.hc}*`:""]:[ll("Carga",z.lc,"c"),z.hc?`Hora de carga estimada: *${z.hc}*`:"",ll("Descarga",z.ld,"d")]),l("Descrição",z.desc),l("Observações",z.obs),cont(z)].filter(Boolean).join("\n");});
   return `Olá${F.nome?" "+F.nome:""},\nServiço de *${DS[dow(F.dia)]}, ${fmtD(F.dia)}*\nViatura: *${F.vl.map(v=>v.pl||v.txt).filter(Boolean).join(" + ")}*${!v2&&F.vl[0].pl&&F.vl[0].txt?" · "+F.vl[0].txt:""}\n${F.ent?`Entrada ao serviço: *${F.ent}*\n`:""}\n${bl.join("\n\n")}\n\nLogística CPSA`;}
 function waMotDados(dia){const f=S.f.ag,ks=["q","obraQ","viaQ","eq","gestor","fr","viatura","zona","obra","tipo","cat"],g=Object.fromEntries(ks.map(k=>[k,f[k]])),tf=S.todaFrota;ks.forEach(k=>{f[k]="";});S.todaFrota=true;
-  let L;try{L=folhasDia(expPlanoCards(dia,["Agendado","Em execução","Concluído"],false));}finally{Object.assign(f,g);S.todaFrota=tf;}
+  let L;try{L=folhasDia(expPlanoCards(dia,["Agendado","Em execução","Concluído"],false,true));}finally{Object.assign(f,g);S.todaFrota=tf;}
   const av=(S.d.avisosmot||[]).find(x=>x.id===dia)||{},vis=new Set(scope().map(p=>p.id));
   return L.filter(F=>F.serv.length).map(F=>{const v0=F.vl[0],doc=F.mot?motDoc(F.mot):null,sub=F.vl.every(v=>v.sub),tr=sub?M.tr[v0.trId||(v0.v&&v0.v.trId)]:null;
     const cv=F.vl.map(x=>x.v).filter(v=>v&&!v.sub&&F.mot&&normNome(vMot(v))===normNome(F.mot)).map(v=>v.contacto).find(telMov);
