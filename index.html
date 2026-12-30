@@ -2506,6 +2506,14 @@ function folhasFalta(de,a,todas){const dias=expDias(de,a);if(!dias.length||dias.
   dias.forEach(k=>{const D=expPlanoCards(k,EXP_AG,todas);expPlanoCards(k,[...EXP_AG,...EXP_PEND],false).cards.forEach(c=>{if(!c.v&&!c.ext)sem+=c.peds.length;});folhasDia(D).forEach(x=>{n++;if(!x.serv.length)return;if(!x.mot)add("mot",x.via.split(" · ")[0]);x.serv.forEach(y=>{if(!y.desc)add("desc",nT(y));if(!y.enc)add("enc",nT(y));else if(!y.tel)add("tel",y.enc);});});});return{n,sem,F};}
 function folhasFaltaHtml(R){if(!R)return "";const l=(a,t)=>a.length?`<li><b>${t}</b> (${a.length}): ${esc(a.slice(0,8).join(", "))}${a.length>8?"…":""}</li>`:"";const li=l(R.F.mot,"Sem motorista")+l(R.F.desc,"Sem descrição do serviço")+l(R.F.enc,"Sem encarregado nem DTO da obra")+l(R.F.tel,"Sem contacto");
   return `<div class="def">${R.n===1?"Sai 1 folha":`Saem ${R.n} folhas`}, uma por motorista${R.sem?`. ${R.sem===1?"1 pedido sem viatura não tem":R.sem+" pedidos sem viatura não têm"} folha`:""}.</div>${li?`<div class="note warn"><b>Vai ficar em branco nas folhas, para preencher à mão:</b><ul style="margin:4px 0 0;padding-left:18px">${li}</ul><small>O encarregado vem da Programação semanal e, nas massas, do pedido. Sem encarregado, usa-se o DTO e o contacto da ficha da obra (Obras/Clientes).</small></div>`:""}`;}
+/* serviços da folha: uma carga combinada (mesma viatura) é um só serviço, com as paragens pela ordem validada; paragens seguidas no mesmo local juntam-se */
+function folhaUnid(serv){const out=[],G=new Map();serv.forEach(z=>{const c=z.p.combId;if(!c){out.push(z);return;}const k=c+"|"+z.via;if(!G.has(k)){const u={comb:[],via:z.via};G.set(k,u);out.push(u);}G.get(k).comb.push(z);});
+  return out.map(u=>{if(!u.comb)return u;if(u.comb.length<2)return u.comb[0];const zs=u.comb.sort((a,b)=>(a.p.combIdx||0)-(b.p.combIdx||0)),de=new Map(zs.map(z=>[z.p.id,z]));
+    const r=((zs[0].p.combRota||{}).paragens||[]).filter(s=>de.has(s.pid)).map(s=>[s.t,de.get(s.pid)]),tem=(t,z)=>r.some(s=>s[0]===t&&s[1]===z);
+    const seq=[...r.filter(s=>s[0]==="c"),...zs.filter(z=>!tem("c",z)).map(z=>["c",z]),...r.filter(s=>s[0]==="d"),...zs.filter(z=>!tem("d",z)).map(z=>["d",z])],ps=[];
+    seq.forEach(([t,z])=>{const loc=t==="c"?z.lc:z.ld,a=ps[ps.length-1];if(a&&a.t===t&&loc&&normNome(a.loc)===normNome(loc))a.zs.push(z);else ps.push({t,loc,zs:[z]});});
+    /* só a primeira carga tem hora prevista; as outras dependem da viagem e ficam para escrever à mão */
+    const hc=zs.map(z=>z.hc).filter(Boolean).sort()[0]||"";ps.forEach((s,i)=>{s.n=i+1;s.h=s.t==="c"&&!i?hc:"";});return{...u,ps};});}
 function folhasPdf(doc,L,gerado,L1){const X=12,W=186,FUNDO=280;let y=0,pg=0;const T=(t,x,yy,sz,b,c,o)=>{doc.setFont("helvetica",b?"bold":"normal");doc.setFontSize(sz);doc.setTextColor(c==null?20:c);doc.text(t,x,yy,o);};const quebra=(t,w,sz,b)=>{doc.setFont("helvetica",b?"bold":"normal");doc.setFontSize(sz);return String(t||"").split(/\r?\n/).flatMap(z=>doc.splitTextToSize(L1(z),w));};
   const linha=(x,yy,w)=>{doc.setDrawColor(150);doc.setLineWidth(.2);doc.line(x,yy,x+w,yy);};
   /* etiqueta por cima, valor por baixo; sem valor fica uma linha para escrever à mão */
@@ -2525,24 +2533,42 @@ function folhasPdf(doc,L,gerado,L1){const X=12,W=186,FUNDO=280;let y=0,pg=0;cons
       const hv=viaturas(F.vl,X+5,0,118,false),h=8+hv+altura(F.mot,112,13,true)+8+6;doc.roundedRect(X,21,W,h,2,2,"F");let a=27;
       a+=campo("Data",expDiaTxt(F.dia),X+5,a,112,13,true)+2;a+=viaturas(F.vl,X+5,a,118,true)+2;campo("Motorista",F.mot,X+5,a,112,13,true);
       doc.setFillColor(28,36,44);doc.roundedRect(X+W-58,25,54,24,2,2,"F");T("Hora de entrada ao serviço",X+W-31,31.5,8.5,false,255,{align:"center"});T(F.ent||"____ : ____",X+W-31,43.5,F.ent?24:16,true,255,{align:"center"});y=21+h+7;};
-    topo(false);const N=F.serv.length;if(!N)T("Sem serviço atribuído neste dia.",X,y+4,11,false,90);
-    const tit=(z,i)=>`Serviço ${i+1}${N>1?" de "+N:""}${z.via?" · "+z.via:""}`;
-    const normal=(z,i,dry)=>{const w1=122,w2=46,x2=X+W-w2-5,h1=z.obra?0:Math.max(altura(z.lc,w1,11.5,true),altura(z.hc,w2,13,true))+2.5,lado=!!z.obs&&quebra(z.obs,w2,11,true).length<=4,wd=lado?w1:W-10,ho=z.obs?altura(z.obs,lado?w2:W-10,11,true)+2.5:0,h2=(z.obra?Math.max(altura(z.ld,w1,11.5,true),altura(z.hc,w2,13,true)):altura(z.ld,wd,11.5,true))+2.5,hd=Math.max(altura(z.desc,wd,11.5,false)+2.5,lado?ho-(z.obra?0:h2):0),h4=Math.max(altura(z.enc,w1,11.5,true),altura(z.tel,w2,11.5,true)),H=14+h1+h2+hd+(lado?0:ho)+h4;if(dry)return H+5;
+    topo(false);let SV=folhaUnid(F.serv);const N=SV.length;SV.forEach((u,i)=>u.nr=i);if(!N)T("Sem serviço atribuído neste dia.",X,y+4,11,false,90);
+    const tit=z=>`Serviço ${z.nr+1}${N>1?" de "+N:""}${z.via?" · "+z.via:""}`;
+    /* carga combinada: um só quadro, com faixa escura e as paragens numeradas (carregar tudo, depois descarregar) */
+    const comb=(u,dry,k)=>{const sz=11*k,lh=sz*.41,lb=Math.max(6,7.5*k),o=1+sz*.36+lb*.05,xa=X+15,wa=60,xb=X+80,wb=57,xc=X+142,wc=W-146,cab=8*k,sub=6.6*k,pil=5*k;
+      const bl=(lab,val,x,yy,w,b,des,s2)=>{const s=s2||sz,l=s*.41,oo=1+s*.36+lb*.05,q=quebra(val,w,s,b).slice(0,40),vz=!q.join("").trim();if(des){if(lab)T(L1(lab),x,yy,lb,false,100);if(vz)linha(x,yy+oo+1,w);else q.forEach((t,j)=>T(t,x,yy+oo+j*l,s,b));}return oo+(vz?1:(q.length-1)*l)+lb*.42+1;};
+      const uniq=a=>[...new Set(a.filter(Boolean))];
+      const passo=(s,yy,des)=>{let a=yy+pil+1;const q=quebra(s.loc,wa,sz,true),vz=!q.join("").trim();if(des){const c=s.t==="c",tx=c?"CARREGAR":"DESCARREGAR";doc.setFont("helvetica","bold");doc.setFontSize(8.5*k);const wp=doc.getTextWidth(tx)+5*k;doc.setDrawColor(28,36,44);doc.setLineWidth(.4);doc.setFillColor(...(c?[28,36,44]:[255,255,255]));doc.roundedRect(xa,yy-1.2,wp,pil,1,1,"FD");T(tx,xa+wp/2,yy-1.2+pil*.7,8.5*k,true,c?255:20,{align:"center"});
+          doc.setFillColor(...(c?[28,36,44]:[255,255,255]));doc.circle(X+8,yy+1.4*k,3.2*k,"FD");T(String(s.n),X+8,yy+2.9*k,11*k,true,c?255:20,{align:"center"});
+          if(vz)linha(xa,a+lh,wa);else q.forEach((t,j)=>T(t,xa,a+sz*.33+j*lh,sz,true));}
+        const hA=a-yy+Math.max(1,q.length)*lh+1.2+lb*.42;let hB=0;s.zs.forEach(z=>{hB+=bl(numT(z.p),z.desc,xb,yy+hB,wb,false,des);});
+        let hC=0;if(s.t==="c")hC=bl("Hora de carga estimada",s.h,xc,yy,wc,true,des,13*k);else{hC=bl("Encarregado da obra",uniq(s.zs.map(z=>z.enc)).join(" / "),xc,yy,wc,true,des,10*k);hC+=bl("Contacto",uniq(s.zs.map(z=>z.tel)).join(" / "),xc,yy+hC,wc,true,des,10*k);}
+        let h=Math.max(hA,hB,hC);const ob=s.t==="c"?s.zs.filter(z=>z.obs):[];ob.forEach(z=>{const l=`Observações (${numT(z.p)})`,w=X+W-4-xa;const ho=bl(l,z.obs,xa,0,w,true,false,10*k);if(des){fundo(xa,yy+h-lb*.42,w,ho-.4);bl(l,z.obs,xa,yy+h,w,true,true,10*k);}h+=ho+.6;});return h;};
+      const pp=u.ps,hs=pp.map(s=>passo(s,0,false)+3*k),H=cab+sub+hs.reduce((t,h)=>t+h,0)+1;if(dry)return H+(k<1?2.5:4)*Math.min(1,k);
+      doc.setFillColor(28,36,44);doc.roundedRect(X,y,W,cab+1.5,2,2,"F");doc.rect(X,y+cab-1,W,1,"F");doc.setFillColor(255,255,255);doc.rect(X,y+cab,W,2,"F");
+      T(L1(`${tit(u)} · CARGA COMBINADA${u.cont?" (continuação)":""}`),X+5,y+cab*.68,11.5*k,true,255);T(L1(`${u.comb.length} pedidos na mesma viagem`),X+W-5,y+cab*.68,9*k,false,255,{align:"right"});
+      const nc=u.tot?u.tot.c:pp.filter(s=>s.t==="c").length,nd=u.tot?u.tot.d:pp.length-nc;T(L1(`${nc===1?"Carregue tudo no mesmo local":`Carregue primeiro nos ${nc} locais`} e só depois ${nd===1?"descarregue":`descarregue nos ${nd} locais`}, por esta ordem:`),X+5,y+cab+sub*.68,9*k,true,60);
+      let a=y+cab+sub+3*k;pp.forEach((s,j)=>{if(j<pp.length-1){doc.setDrawColor(150);doc.setLineWidth(.5);doc.line(X+8,a+4.6*k,X+8,a+hs[j]-1.8*k);}passo(s,a,true);a+=hs[j];if(j<pp.length-1)linha(xa,a-3.7*k,X+W-4-xa);});
+      doc.setDrawColor(28,36,44);doc.setLineWidth(.8);doc.roundedRect(X,y,W,H,2,2,"S");return H+(k<1?2.5:4)*Math.min(1,k);};
+    const normal=(z,i,dry)=>{if(z.ps)return comb(z,dry,1);const w1=122,w2=46,x2=X+W-w2-5,h1=z.obra?0:Math.max(altura(z.lc,w1,11.5,true),altura(z.hc,w2,13,true))+2.5,lado=!!z.obs&&quebra(z.obs,w2,11,true).length<=4,wd=lado?w1:W-10,ho=z.obs?altura(z.obs,lado?w2:W-10,11,true)+2.5:0,h2=(z.obra?Math.max(altura(z.ld,w1,11.5,true),altura(z.hc,w2,13,true)):altura(z.ld,wd,11.5,true))+2.5,hd=Math.max(altura(z.desc,wd,11.5,false)+2.5,lado?ho-(z.obra?0:h2):0),h4=Math.max(altura(z.enc,w1,11.5,true),altura(z.tel,w2,11.5,true)),H=14+h1+h2+hd+(lado?0:ho)+h4;if(dry)return H+5;
       doc.setDrawColor(60);doc.setLineWidth(.35);doc.roundedRect(X,y,W,H,2,2,"S");T(L1(tit(z,i)),X+5,y+6,11,true);T(L1(numT(z.p)),X+W-5,y+6,8.5,false,110,{align:"right"});linha(X,y+8.5,W);let a=y+13;
       if(!z.obra){campo("Local de carga",z.lc,X+5,a,w1,11.5,true);campo("Hora de carga estimada",z.hc,x2,a,w2,13,true);a+=h1;}
       campo(z.obra?"Local de trabalho":"Local de descarga",z.ld,X+5,a,z.obra?w1:wd,11.5,true);if(lado){const yo=z.obra?a+h2:a;fundo(x2,yo-3.4,w2,ho-.2);campo("Observações",z.obs,x2,yo,w2,11,true);}if(z.obra)campo("Hora em obra",z.hc,x2,a,w2,13,true);a+=h2;
       campo("Descrição",z.desc,X+5,a,wd,11.5,false);a+=hd;if(z.obs&&!lado){fundo(X+5,a-3.4,W-10,ho-.2);campo("Observações",z.obs,X+5,a,W-10,11,true);a+=ho;}campo("Encarregado da obra",z.enc,X+5,a,w1,11.5,true);campo("Contacto",z.tel,x2,a,w2,11.5,true);return H+5;};
     /* compacto: os mesmos campos em duas linhas por serviço; k reduz a letra */
-    const compacto=(z,i,dry,k)=>{const sz=10.5*k,lh=sz*.41,lb=Math.max(6,7*k),o=1+sz*.36+lb*.05,x1=X+4,x2=X+72,x3=X+114,wF=X+W-4;
+    const compacto=(z,i,dry,k)=>{if(z.ps)return comb(z,dry,k*.95);const sz=10.5*k,lh=sz*.41,lb=Math.max(6,7*k),o=1+sz*.36+lb*.05,x1=X+4,x2=X+72,x3=X+114,wF=X+W-4;
       const cel=(lab,val,x,yy,w,b,des)=>{let q=quebra(val,w,sz,b);if(q.length>60)q=q.slice(0,60).concat("(...)");const vz=!q.join("").trim();if(des){T(L1(lab),x,yy,lb,false,100);if(vz)linha(x,yy+o+1,w);else q.forEach((t,j)=>T(t,x,yy+o+j*lh,sz,b));}return o+(vz?1:(q.length-1)*lh);};
       const lado=!!z.obs&&quebra(z.obs,37,sz,true).length<=4&&quebra(z.desc,65,sz,false).length<=4;
       const L=[z.obra?[["Local de trabalho",z.ld,x1,65,true],["Hora em obra",z.hc,x2,37,true]]:[["Local de carga",z.lc,x1,65,true],["Hora de carga estimada",z.hc,x2,37,true],["Local de descarga",z.ld,x3,wF-x3,true]],[["Descrição",z.desc,x1,lado?65:106,false],...(lado?[["Observações",z.obs,x2,37,true]]:[]),["Encarregado da obra",z.enc,x3,40,true],["Contacto",z.tel,x3+43,wF-x3-43,true]],...(z.obs&&!lado?[[["Observações",z.obs,x1,wF-x1,true]]]:[])];
       const hs=L.map(l=>Math.max(...l.map(c=>cel(c[0],c[1],c[2],0,c[3],c[4],false)))+1.2+lb*.42),cab=6.2*k,H=cab+hs.reduce((t,h)=>t+h,0)+1.6;if(dry)return H+2.5*k;
       doc.setDrawColor(60);doc.setLineWidth(.3);doc.roundedRect(X,y,W,H,1.5,1.5,"S");T(L1(tit(z,i)),x1,y+cab-1.8*k,10*k,true);T(L1(numT(z.p)),wF,y+cab-1.8*k,7.5*k,false,110,{align:"right"});linha(X,y+cab,W);let a=y+cab+lb*.42+.6;L.forEach((l,j)=>{l.forEach(c=>{if(c[0]==="Observações")fundo(c[2],a-lb*.42,c[3],hs[j]);cel(c[0],c[1],c[2],a,c[3],c[4],true);});a+=hs[j];});return H+2.5*k;};
-    const esp=FUNDO+5-y,soma=f=>F.serv.reduce((t,z,i)=>t+f(z,i),0);
-    if(soma((z,i)=>normal(z,i,true))<=esp)F.serv.forEach((z,i)=>{y+=normal(z,i,false);});
+    const esp=FUNDO+5-y,soma=f=>SV.reduce((t,z,i)=>t+f(z,i),0);
+    if(soma((z,i)=>normal(z,i,true))<=esp)SV.forEach((z,i)=>{y+=normal(z,i,false);});
     else{const k=[1,.95,.9,.85,.8,.75,.7].find(q=>soma((z,i)=>compacto(z,i,true,q))<=esp)||.7;
-      F.serv.forEach((z,i)=>{if(y+compacto(z,i,true,k)>FUNDO+5&&i)topo(true);y+=compacto(z,i,false,k);});}
+      /* combinação maior do que uma folha: parte-se pelas paragens */
+      SV=SV.flatMap(u=>{if(!u.ps||compacto(u,0,true,k)<=esp)return [u];const o=[],tot={c:u.ps.filter(s=>s.t==="c").length,d:u.ps.filter(s=>s.t==="d").length};let c=[];u.ps.forEach(s=>{if(c.length&&compacto({...u,ps:[...c,s]},0,true,k)>esp){o.push(c);c=[];}c.push(s);});o.push(c);return o.map((ps,j)=>({...u,ps,tot,cont:j>0}));});
+      SV.forEach((z,i)=>{if(y+compacto(z,i,true,k)>FUNDO+5&&i)topo(true);y+=compacto(z,i,false,k);});}
     const p1=doc.getNumberOfPages();for(let i=p0;i<=p1;i++){doc.setPage(i);T(L1(`Gerado em ${gerado}`),X+W,290,8,false,110,{align:"right"});if(p1>p0)T(`Folha ${i-p0+1} de ${p1-p0+1}`,X,290,8,false,110);}doc.setPage(p1);});}
 async function exportPlano(fmt,o={}){const de=o.de||S.f.ag.data,ate=o.a||de;const est=EXP_AG;const gerado=fmtDT(nowISO());
   const dias=[];for(let k=de,g=0;k<=ate&&g<62;k=addDays(k,1),g++)dias.push(k);const um=dias.length===1;
@@ -2551,10 +2577,10 @@ async function exportPlano(fmt,o={}){const de=o.de||S.f.ag.data,ate=o.a||de;cons
   const DD=dias.map(k=>expPlanoCards(k,est,!!o.todas));
   toast("A preparar o ficheiro…");
   try{if(fmt==="xlsx"){await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-      const aoa=[["Plano de cargas",per],["Gerado em",gerado],["Filtros",fl],[],["Data","Viatura","Tipo","Reboque","Motorista","Entrada ao serviço","Nº do pedido","Local de carga","Hora de carga estimada / em obra","Local de descarga / trabalho","Descrição","Observações","Encarregado da obra","Contacto","Estado"]];
-      DD.forEach(D=>{const E=new Map();folhasDia(D).forEach(F=>F.serv.forEach(z=>E.set(z.p.id,F.ent)));D.cards.forEach(c=>{if(!c.peds.length){aoa.push([fmtD(D.dia),c.t1,"",c.t2]);return;}c.peds.forEach(p=>{const z=folhaServ(p,D.dia),r=p.recurso||{};aoa.push([fmtD(D.dia),c.v?(c.v.matricula||c.v.ident):c.ext?(r.matricula||M.tr[r.transportadoraId]?.nome||c.t1):c.t1,c.v?vTag(c.v):c.ext?(M.tr[r.transportadoraId]?.nome||""):"",c.v?vReboques(c.v):"",c.v||c.ext?(r.motorista||vMot(c.v)):"",E.get(p.id)||"",numT(p),z.lc,z.hc,z.ld,z.desc,z.obs,z.enc,z.tel,estV(p)]);});});});
+      const aoa=[["Plano de cargas",per],["Gerado em",gerado],["Filtros",fl],[],["Data","Viatura","Tipo","Reboque","Motorista","Entrada ao serviço","Nº do pedido","Local de carga","Hora de carga estimada / em obra","Local de descarga / trabalho","Descrição","Observações","Encarregado da obra","Contacto","Estado","Carga combinada"]];
+      DD.forEach(D=>{const E=new Map();folhasDia(D).forEach(F=>F.serv.forEach(z=>E.set(z.p.id,F.ent)));D.cards.forEach(c=>{if(!c.peds.length){aoa.push([fmtD(D.dia),c.t1,"",c.t2]);return;}c.peds.forEach(p=>{const z=folhaServ(p,D.dia),r=p.recurso||{};aoa.push([fmtD(D.dia),c.v?(c.v.matricula||c.v.ident):c.ext?(r.matricula||M.tr[r.transportadoraId]?.nome||c.t1):c.t1,c.v?vTag(c.v):c.ext?(M.tr[r.transportadoraId]?.nome||""):"",c.v?vReboques(c.v):"",c.v||c.ext?(r.motorista||vMot(c.v)):"",E.get(p.id)||"",numT(p),z.lc,z.hc,z.ld,z.desc,z.obs,z.enc,z.tel,estV(p),p.combId?`${p.combIdx||"?"} de ${p.combTot||"?"}, com ${combSib(p).filter(x=>x.id!==p.id).map(numT).join(", ")}`:""]);});});});
       if(aoa.length===5)aoa.push(["","Sem cargas agendadas para as datas escolhidas."]);
-      const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[11,14,22,18,22,10,16,28,12,28,44,36,24,14,16].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Plano");
+      const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[11,14,22,18,22,10,16,28,12,28,44,36,24,14,16,30].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Plano");
       await saveFile(nomeF+".xlsx",new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})]));return;}
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");const doc=new window.jspdf.jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
     /* As fontes base do jsPDF só têm Latin-1: um único "—" ou "→" faz o texto sair espaçado e a transbordar do quadro */
