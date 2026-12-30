@@ -581,7 +581,7 @@ td.selc input,th.selc input{width:16px;height:16px;cursor:pointer}
 .pg td,.pg th{vertical-align:top;min-width:130px}.pg td:first-child,.pg th:first-child{min-width:170px;position:sticky;left:0;background:var(--panel);z-index:1}
 .pg .pg-o{font-size:12px;line-height:1.3;margin:0 0 4px}.pg .hoje{background:color-mix(in srgb,var(--warn) 9%,transparent)}.pg tr.sem td{opacity:.75}
 .wa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}.wa .ph{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
-.wa-msg{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.45;margin:8px 0 0;padding:8px 10px;background:var(--panel2);border-radius:8px;max-height:260px;overflow:auto}.wa.vz{opacity:.75}
+.wa-msg{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.45;margin:8px 0 0;padding:8px 10px;background:var(--panel2);border-radius:8px;max-height:260px;overflow:auto}.wa-msg a{color:var(--link,#1d5fbf);overflow-wrap:anywhere}.wa.vz{opacity:.75}
 
 /* Novo pedido: grelha compacta de duas colunas, ajuda só no campo ativo, mapa a pedido */
 .nvf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}.nvf>.form-sec{grid-column:1/-1;min-width:0}.nvf>.form-sec.nv-m{grid-column:auto}.nvf>datalist{display:none}
@@ -3268,12 +3268,21 @@ const waTel=t=>{const d=String(t||"").replace(/\D/g,"").replace(/^00/,"");return
    para assinalar quando o serviço muda depois do aviso. */
 function telMov(t){const L=(String(t||"").match(/(?:\+|00)?\d(?:[\s.\-]?\d){8,13}/g)||[]).map(x=>x.trim());return L.find(x=>/^3519\d{8}$/.test(waTel(x)))||L.find(x=>{const d=waTel(x);return d.length>9&&!d.startsWith("351");})||"";}
 const waMarca=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h*33)^t.charCodeAt(i))>>>0;return h.toString(36);};
-function waMotMsg(F){const DS=["segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo"],um=t=>String(t||"").replace(/\s*\n\s*/g," | ").trim(),U=folhaUnid(F.serv),v2=F.vl.length>1;
+/* link do Google Maps do local de carga ("c") ou de descarga/trabalho ("d"). Só usa pontos certos: coordenadas do pedido, da obra ou de um local
+   com exatamente o mesmo nome; sem coordenadas, pesquisa a morada. Nunca adivinha por nomes parecidos, para não mandar o motorista ao sítio errado. */
+function mapaLink(p,q){const t=String((q==="c"?p.localCarga:p.localDescarga)||"").trim();if(t==="PENDENTE RC")return "";const o=locObra(p,q),n=normLoc(t),L=n&&PS.locais.find(l=>l.lat!=null&&l.lon!=null&&normLoc(l.nome)===n);
+  const c=parseCoords(q==="c"?p.coordCarga:p.coordDescarga)||parseCoords(t)||(o&&(parseCoords(obraCoordTxt(o))||(o.lat!=null&&o.lon!=null?{lat:o.lat,lon:o.lon}:null)))||(L?{lat:+L.lat,lon:+L.lon}:null);
+  if(c)return `https://maps.google.com/?q=${+(+c.lat).toFixed(6)},${+(+c.lon).toFixed(6)}`;
+  const m=String((q==="c"&&p.moradaCarga)||(o&&o.morada)||"").replace(/\s+/g," ").trim();return m?`https://maps.google.com/?q=${encodeURIComponent(m).replace(/%20/g,"+").replace(/%2C/g,",")}`:"";}
+const waLinks=t=>esc(t).replace(/https:\/\/maps\.google\.com\/\S+/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+/* locais da folha sem link possível */
+const waSemMapa=F=>[...new Set(F.serv.flatMap(z=>[!z.obra&&z.lc&&!mapaLink(z.p,"c")?z.lc:"",z.ld&&!mapaLink(z.p,"d")?z.ld:""]).filter(Boolean))];
+function waMotMsg(F,semLinks){const mp=(zs,q)=>{const u=semLinks?"":zs.map(z=>mapaLink(z.p,q)).find(Boolean);return u?" 📍 "+u:"";};const DS=["segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo"],um=t=>String(t||"").replace(/\s*\n\s*/g," | ").trim(),U=folhaUnid(F.serv),v2=F.vl.length>1;
   const l=(a,t)=>t?`${a}: ${um(t)}`:"",cont=z=>l("Contacto",[z.enc,z.tel].filter(Boolean).join(" – ")),num=z=>z.p.numero?` (${z.p.numero})`:"";
   const bl=U.map((u,i)=>{const t=U.length>1?`Serviço ${i+1} de ${U.length}`:"Serviço",via=v2&&u.via?`Viatura: *${u.via}*`:"";
-    if(u.comb)return [`*${t} – CARGA COMBINADA*`,`Uma só viagem com ${u.comb.length} entregas, por esta ordem:`,via,...u.ps.flatMap(s=>[`*${s.n}. ${s.t==="c"?"CARREGAR":"DESCARREGAR"}* em ${um(s.loc)||"local por indicar"}${s.h?` às *${s.h}* (estimada)`:""}`,
+    if(u.comb)return [`*${t} – CARGA COMBINADA*`,`Uma só viagem com ${u.comb.length} entregas, por esta ordem:`,via,...u.ps.flatMap(s=>[`*${s.n}. ${s.t==="c"?"CARREGAR":"DESCARREGAR"}* em ${um(s.loc)||"local por indicar"}${s.h?` às *${s.h}* (estimada)`:""}${s.loc?mp(s.zs,s.t):""}`,
         ...s.zs.map(z=>`– ${um(z.desc)||"sem descrição"}${num(z)}`),...(s.t==="d"?[...new Set(s.zs.map(cont).filter(Boolean))]:[])]),...u.comb.filter(z=>z.obs).map(z=>`Observações${num(z)}: ${um(z.obs)}`)].filter(Boolean).join("\n");
-    const z=u;return [`*${t}*${num(z)}`,via,...(z.obra?[l("Local de trabalho",z.ld),z.hc?`Hora em obra: *${z.hc}*`:""]:[l("Carga",z.lc),z.hc?`Hora de carga estimada: *${z.hc}*`:"",l("Descarga",z.ld)]),l("Descrição",z.desc),l("Observações",z.obs),cont(z)].filter(Boolean).join("\n");});
+    const z=u,ll=(a,x,q)=>x?l(a,x)+mp([z],q):"";return [`*${t}*${num(z)}`,via,...(z.obra?[ll("Local de trabalho",z.ld,"d"),z.hc?`Hora em obra: *${z.hc}*`:""]:[ll("Carga",z.lc,"c"),z.hc?`Hora de carga estimada: *${z.hc}*`:"",ll("Descarga",z.ld,"d")]),l("Descrição",z.desc),l("Observações",z.obs),cont(z)].filter(Boolean).join("\n");});
   return `Olá${F.nome?" "+F.nome:""},\nServiço de *${DS[dow(F.dia)]}, ${fmtD(F.dia)}*\nViatura: *${F.vl.map(v=>v.pl||v.txt).filter(Boolean).join(" + ")}*${!v2&&F.vl[0].pl&&F.vl[0].txt?" · "+F.vl[0].txt:""}\n${F.ent?`Entrada ao serviço: *${F.ent}*\n`:""}\n${bl.join("\n\n")}\n\nLogística CPSA`;}
 function waMotDados(dia){const f=S.f.ag,ks=["q","obraQ","viaQ","eq","gestor","fr","viatura","zona","obra","tipo","cat"],g=Object.fromEntries(ks.map(k=>[k,f[k]])),tf=S.todaFrota;ks.forEach(k=>{f[k]="";});S.todaFrota=true;
   let L;try{L=folhasDia(expPlanoCards(dia,["Agendado","Em execução","Concluído"],false));}finally{Object.assign(f,g);S.todaFrota=tf;}
@@ -3282,12 +3291,12 @@ function waMotDados(dia){const f=S.f.ag,ks=["q","obraQ","viaQ","eq","gestor","fr
     const cv=F.vl.map(x=>x.v).filter(v=>v&&!v.sub&&F.mot&&normNome(vMot(v))===normNome(F.mot)).map(v=>v.contacto).find(telMov);
     F.nome=F.mot||(tr&&tr.nome)||(sub&&v0.v&&v0.v.subNome)||"";F.sub=sub;F.doc=doc;F.tr=tr;F.tel=telMov(doc&&doc.contacto)||telMov(cv)||telMov(tr&&tr.contacto);F.id=(F.k||F.via).replace(/[^a-z0-9]+/gi,"_");
     const vs=new Set(F.vl.map(x=>x.v&&x.v.id).filter(Boolean));F.fora=S.d.pedidos.filter(p=>p.numero&&!p.arquivado&&!vis.has(p.id)&&["Agendado","Em execução"].includes(p.estado)&&p.recurso&&vs.has(p.recurso.viaturaId)&&diasDoPedido(p).includes(dia)).length;
-    F.msg=waMotMsg(F);F.av=av[F.id]||null;F.mudou=!!F.av&&F.av.h!==waMarca(F.msg);return F;});}
+    F.msg=waMotMsg(F);F.h=waMarca(waMotMsg(F,true));F.l=waMarca((F.msg.match(/https:\S+/g)||[]).join(" "));F.sm=waSemMapa(F);F.av=av[F.id]||null;F.mudou=!!F.av&&(F.av.h!==F.h||(F.av.l!=null&&F.av.l!==F.l));/* envios anteriores aos links não têm "l" */return F;});}
 function waMotHtml(dia){const L=waMotDados(dia),ok=L.filter(F=>F.av&&!F.mudou).length,mud=L.filter(F=>F.mudou).length,st=L.filter(F=>(F.mot||F.sub)&&!F.tel).length,sm=L.filter(F=>!F.mot&&!F.sub);
   const card=F=>{const a=F.av,lg=can.log();const bt=!lg?"":F.tel&&F.nome?`<button class="btn sm ${a&&!F.mudou?"":"pri"}" data-act="waMotEnv" data-a="${esc(F.id)}">${F.mudou?"Enviar atualização":a?"Reenviar":"Enviar WhatsApp"}</button>`:F.mot&&!F.tr?`<button class="btn sm" data-act="waMotTel" data-a="${esc(F.id)}">Pôr telemóvel</button>`:F.tr?`<button class="btn sm" data-act="transp" data-a="${esc(F.tr.id)}">Pôr contacto</button>`:"";
     return `<article class="panel wa"><div class="ph"><div><b>${esc(F.nome||"Sem motorista")}</b> ${F.sub?'<span class="chip c-warn">Subcontratado</span> ':""}${!F.nome?"":F.tel?`<small class="num muted">${esc(F.tel)}</small>`:'<span class="chip c-bad">sem telemóvel</span>'}<br><small class="muted">${F.vl.map(v=>`${v.pl?`<span class="plate">${esc(v.pl)}</span> `:""}${esc(v.txt)}`).join(" + ")} · ${(n=>n===1?"1 serviço":n+" serviços")(folhaUnid(F.serv).length)}</small></div>
       <div class="row">${a?`<span class="chip ${F.mudou?"c-warn":"c-ok"}" title="${F.mudou?"O serviço mudou depois de enviado":""}">${F.mudou?"Mudou desde as":"Enviado"} ${fmtT(a.em)}</span>`:""}${bt}</div></div>
-      ${F.fora?`<div class="note warn" style="margin:6px 0 0">Esta viatura tem mais ${F.fora} serviço(s) de outra área, que não vê e não vão na mensagem.</div>`:""}<pre class="wa-msg">${esc(F.msg)}</pre></article>`;};
+      ${F.fora?`<div class="note warn" style="margin:6px 0 0">Esta viatura tem mais ${F.fora} serviço(s) de outra área, que não vê e não vão na mensagem.</div>`:""}${F.sm.length?`<div class="note warn" style="margin:6px 0 0"><b>Sem link do mapa</b> (faltam coordenadas): ${esc(F.sm.join(" · "))}</div>`:""}<pre class="wa-msg">${waLinks(F.msg)}</pre></article>`;};
   return `<p class="muted" style="margin:6px 0">${fmtD(dia)} · ${L.length} motorista(s) com serviço · ${ok} avisado(s)${mud?` · <b>${mud} com alterações por enviar</b>`:""}${st?` · ${st} sem telemóvel`:""}</p>
    ${sm.length?`<div class="note warn"><b>Viaturas com serviço e sem motorista:</b> ${sm.map(F=>esc(F.vl[0].pl||F.via)).join(" · ")}</div>`:""}
    ${L.length?`<div class="wa-grid">${L.map(card).join("")}</div>`:`<div class="empty">Não há serviços agendados com viatura neste dia.</div>`}`;}
@@ -4024,7 +4033,7 @@ const A={
   waMotTel(id){const F=waMotDados(S.f.obras.waDia).find(x=>x.id===id);if(!F||!F.mot)return;A.motEdit(F.doc?F.doc.id:"");if(!F.doc){const v=F.vl[0].v;Object.assign(S.modal.f,{nome:F.mot,empresa:(v&&vEmpresa(v))||S.modal.f.empresa});}render();},
   async waMotEnv(id){const dia=S.f.obras.waDia,F=waMotDados(dia).find(x=>x.id===id);if(!F||!F.tel||!can.log())return;
     window.open(`https://wa.me/${waTel(F.tel)}?text=${encodeURIComponent((F.mudou?"*ATUALIZAÇÃO – substitui a mensagem anterior*\n\n":"")+F.msg)}`,"_blank","noopener");
-    const e={[id]:{em:nowISO(),por:S.me.id,h:waMarca(F.msg)}},ref=db.doc("avisosmot/"+dia);S.d.avisosmot=S.d.avisosmot||[];let d=S.d.avisosmot.find(x=>x.id===dia);if(!d){d={id:dia};S.d.avisosmot.push(d);}Object.assign(d,e);render();
+    const e={[id]:{em:nowISO(),por:S.me.id,h:F.h,l:F.l}},ref=db.doc("avisosmot/"+dia);S.d.avisosmot=S.d.avisosmot||[];let d=S.d.avisosmot.find(x=>x.id===dia);if(!d){d={id:dia};S.d.avisosmot.push(d);}Object.assign(d,e);render();
     /* um registo por dia; cada envio só acrescenta o seu motorista, para dois gestores poderem enviar ao mesmo tempo */
     try{await ref.update(e);}catch(x){try{if(x.code!=="not_found")throw x;try{await ref.insert(e);}catch(y){await ref.update(e);}}catch(z){console.error(z);toast("A mensagem abriu, mas o registo do envio não ficou guardado. "+errMsg(z),"bad");}}},
   waEnv(id){const dia=S.f.obras.waDia;const D=waDados(dia);const x=D.lista.find(y=>y.id===id);if(!x||!x.enc.telemovel||!D.w)return;
