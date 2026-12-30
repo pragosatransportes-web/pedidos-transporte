@@ -5206,7 +5206,13 @@ let _downScrim=null;document.addEventListener("pointerdown",e=>{_downScrim=e.tar
 document.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(!t)return;const fn=A[t.dataset.act];if(!fn)return;if(t.dataset.act==="closeBg"&&e.target!==t)return;if(t.tagName==="A"&&t.getAttribute("href")&&!["novo","goto","tab","novaObra"].includes(t.dataset.act))return;
   if(t.tagName!=="A")e.preventDefault();fn(t.dataset.a,t,e);if(t.dataset.act!=="menu"&&S.menu&&t.closest(".nav")){S.menu=false;render();}});
 document.addEventListener("keydown",e=>{const t=e.target;if(!(e.key==="h"||e.key==="H")||e.ctrlKey||e.metaKey||e.altKey||!t||!["date","datetime-local"].includes(t.type))return;e.preventDefault();
-  const v=t.type==="date"?todayKey():todayKey()+"T"+(String(t.value||"").slice(11,16)||fmtT(nowISO()));t.value=v;if(t.dataset&&t.dataset.aed){t.dispatchEvent(new Event("input",{bubbles:true}));return;}if(t.dataset&&t.dataset.b)setPath(t.dataset.b,v);t._pend=true;});
+  const v=t.type==="date"?todayKey():todayKey()+"T"+(String(t.value||"").slice(11,16)||fmtT(nowISO()));t.value=v;if(t.dataset&&t.dataset.aed){t.dispatchEvent(new Event("input",{bubbles:true}));return;}if(t.dataset&&t.dataset.b)setPath(t.dataset.b,v);fimSegue(t);t._pend=true;});
+/* "Atribuir viatura": a data de fim acompanha a de início enquanto não for alterada à mão (também nas viaturas adicionais) */
+const FIM_RX=/^form\.(?:periodoInicio|vExtra\.\d+\.ini)_d$/,fimDe=b=>b.replace(/periodoInicio_d$/,"periodoFim_d").replace(/\.ini_d$/,".fim_d");
+function fimSegue(t){const b=t&&t.dataset&&t.dataset.b;if(!b||!S.form||!FIM_RX.test(b))return;const k=fimDe(b),A0=S.form._fimAuto=S.form._fimAuto||{},v=get(k)||"";
+  if(v&&v!==A0[k])return;A0[k]=t.value||"";setPath(k,A0[k]);const el=document.getElementById(fid(k));if(el)el.value=A0[k];}
+document.addEventListener("focusin",e=>{const b=e.target.dataset&&e.target.dataset.b;if(!b||!S.form||!FIM_RX.test(b))return;const k=fimDe(b),v=get(k);if(v&&v===get(b))(S.form._fimAuto=S.form._fimAuto||{})[k]=v;});
+["input","change"].forEach(n=>document.addEventListener(n,e=>fimSegue(e.target)));
 document.addEventListener("input",e=>{const t=e.target;if(!t.dataset||!t.dataset.b||t.type==="checkbox"||t.tagName==="SELECT")return;setPath(t.dataset.b,t.value);
   if(t.dataset.b==="uq")userSearch();if(t.hasAttribute("data-r"))render();});
 let _dragPid=null;
