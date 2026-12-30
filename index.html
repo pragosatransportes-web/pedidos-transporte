@@ -519,6 +519,17 @@ td.vcell .occ{margin-top:4px;max-width:170px}
 .drawer.moving{transition:none;box-shadow:0 30px 80px rgba(15,21,27,.35)}
 @media (max-width:640px){.scrim{padding:0}.drawer,.drawer.narrow{width:100%;max-height:100%;height:100%;border-radius:0}.drawer .dhd{cursor:default;border-radius:0}.drawer .dhd::before{display:none}}
 
+/* lista de pedidos: indicadores, escolha múltipla e filtros ativos */
+.p-ind{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:0 0 10px}
+.p-ind button{display:grid;grid-template-columns:auto 1fr;column-gap:9px;align-items:center;text-align:left;min-height:58px;padding:8px 12px;border:1px solid transparent;border-radius:var(--r);background:var(--panel);box-shadow:var(--sh);color:inherit;cursor:pointer}
+.p-ind b{grid-row:1/3;font-size:25px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.p-ind span{font-size:13px;font-weight:600;line-height:1.2;align-self:end}.p-ind span:last-child{grid-row:1/3;align-self:center}.p-ind small{font-size:11.5px;color:var(--muted);line-height:1.2;align-self:start}
+.p-ind .bad b{color:var(--bad)}.p-ind .warn b{color:var(--warn)}.p-ind button:hover{border-color:var(--muted)}.p-ind .on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.f-mul{position:relative}.f-mul>button{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;min-width:0;text-align:left;cursor:pointer;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:inherit}.p-fil .fld>select,.p-fil .fld input:not([type=checkbox]),.f-mul>button{height:40px;padding:0 11px;font:inherit;font-size:13.5px}.p-fil .fld{flex:1 1 128px;min-width:120px}.f-mul>button>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.f-mul>button.on{border-color:var(--accent);font-weight:600}
+.f-pop{position:absolute;z-index:40;top:calc(100% + 4px);left:0;min-width:100%;width:max-content;max-width:min(320px,calc(100vw - 32px));max-height:340px;overflow:auto;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-h)}
+.f-pop label{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;font-size:13.5px;cursor:pointer}.f-pop label:hover{background:var(--panel2)}.f-pop .glob{font-weight:700}.f-pop input{width:auto;flex:none}
+.p-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.p-chips .chip{cursor:pointer;border:1px solid var(--line);background:var(--panel);color:inherit}.p-fora{margin:8px 0}
+.gq-it small:first-child{display:inline-block;min-width:112px}
+@media(max-width:1180px){.p-ind{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:640px){.p-ind{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.p-ind button{min-height:50px}.top{flex-wrap:wrap;height:auto}.top .search{order:9;flex:1 0 100%;max-width:none}}
 /* listas com pesquisa */
 .cbx{position:relative;display:block;min-width:0;width:100%}
 .cbx-native{position:absolute!important;opacity:0;pointer-events:none;width:1px!important;height:1px!important;left:0;bottom:0;padding:0!important;border:0!important}
@@ -681,7 +692,7 @@ const S={pedAgr:(()=>{try{return localStorage.getItem("cpsa_pedagr")!=="0";}catc
   d:Object.fromEntries(COLS.map(c=>[c,[]])), loaded:{}, prof:{}, sort:{}, pg:{}, drill:{},
   form:null, modal:null, req:{perfil:"logistica",nota:""}, gq:"",
   f:{
-    ped:{q:"",area:"",tipo:"",estado:"",prioridade:"",zona:"",obra:"",cat:"",eq:"",mat:"",origem:"",transp:"",gestor:"",cDe:"",cAte:"",pDe:"",pAte:"",eDe:"",eAte:"",atraso:"",ids:null,idsLabel:""},
+    ped:{per:"",de:"",ate:"",ests:[],eqs:[],ind:"",area:"",tipo:"",estado:"",prioridade:"",zona:"",obra:"",cat:"",eq:"",mat:"",origem:"",transp:"",gestor:"",cDe:"",cAte:"",pDe:"",pAte:"",eDe:"",eAte:"",atraso:"",ids:null,idsLabel:""},
     dash:{de:"",ate:"",tipo:"",zona:"",obra:"",cat:"",eq:"",origem:""},
     ag:{vista:"plano",data:todayKey(),soCargas:false,soDisp:false,paQ:"",paDias:[],paPer:"",q:"",obraQ:"",viaQ:"",area:"",fr:"",tipo:"",obra:"",zona:"",cat:"",eq:"",gestor:"",viatura:"",origem:""},
     ext:{tab:"equipamento",de:"",ate:"",obra:"",zona:"",cat:"",eq:"",transp:"",gran:"mes",sel:""},
@@ -1643,12 +1654,12 @@ function shell(){
     return `<div class="ng">${head?`<a href="#${g.k}" class="ngh ${S.route===g.k?"on":""}"><span>${navIc(g.k)}<span class="nn">${g.n}</span>${g.l}</span></a>`:`<div class="ngh lab"><span class="nn">${g.n}</span>${g.l}</div>`}${subs.map((x,i)=>`<a href="#${x[0]}" class="nsub ${S.route===x[0]?"on":""}"><span>${navIc(x[0])}<span class="nn">${g.n}.${i+1}</span>${x[1]}</span>${x[0]==="paraaprov"&&pend?`<span class="cnt">${pend}</span>`:""}</a>`).join("")}</div>`;}).join("")}</nav>
   <div class="whoami">${me.avatar?`<img src="${esc(me.avatar)}" alt="">`:`<span class="av" aria-hidden="true">${esc((nome(me.id)||"?").trim().charAt(0).toUpperCase())}</span>`}<div style="min-width:0;flex:1"><b>${esc(nome(me.id))}</b>${esc(ROLE_LABEL[r]||"")}</div><button class="btn sm ghost" onclick="CPSA_SAIR()" title="Terminar sessão">Sair</button></div></aside>
   <div class="main">${banner}<div class="top"><button class="icon-btn menu-btn" data-act="menu" aria-label="Mostrar ou ocultar o menu" title="Mostrar ou ocultar o menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-   <div class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="gq" data-b="gq" data-r value="${esc(S.gq)}" placeholder="Pesquisar nº pedido, obra, matrícula, equipamento, material, transportadora" aria-label="Pesquisa global"></div>
+   <div class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="gq" data-b="gq" data-r value="${esc(S.gq)}" placeholder="Pesquisar pedido, obra, local, matrícula, material…" aria-label="Pesquisa global" autocomplete="off"></div>
    <span style="flex:1"></span>${can.pedido()?`<a class="btn acc" href="#novo" data-act="novo">+ Novo pedido</a>`:""}
    ${(()=>{const t=temaAtual();return `<button class="icon-btn" data-act="tema" title="Tema: ${TEMAS[t]} — clique para mudar" aria-label="Tema: ${TEMAS[t]}">${t==="light"?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>':t==="dark"?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>':'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>'}</button>`;})()}
    <button class="icon-btn" data-act="notif" aria-label="Notificações"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>${nn?`<span class="dot">${nn>99?"99+":nn}</span>`:""}</button>
    ${S.notifOpen?notifPanel():""}</div>
-  <div class="content">${!S.gq.trim()&&podeEliminar()&&DEF_ROUTES.includes(S.route)?`<p class="hint-del">Administrador: clique com o botão direito do rato sobre um registo para o eliminar ou desativar.</p>`:""}${S.gq.trim()?viewSearch():view()}</div></div></div>`;}
+  <div class="content">${!S.gq.trim()&&podeEliminar()&&DEF_ROUTES.includes(S.route)?`<p class="hint-del">Administrador: clique com o botão direito do rato sobre um registo para o eliminar ou desativar.</p>`:""}${S.gq.trim()&&S.route!=="pedidos"?viewSearch():view()}</div></div></div>`;}
 function notifPanel(){const lid=lidasAte();const al=alertasCalc();const ns=minhasNotifs().slice(0,60);
   return `<div class="notif" role="dialog" aria-label="Notificações"><div class="ph" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center"><h3>Notificações</h3><button class="btn sm" data-act="lidas">Marcar como lidas</button></div>
   ${al.map(a=>`<button class="n new" data-act="${a.route?"goto":"ped"}" data-a="${a.route||a.p.id}"><span class="chip ${a.cls==="bad"?"c-bad":"c-warn"}">Alerta</span><span>${esc(a.txt)}</span></button>`).join("")}
@@ -1658,7 +1669,33 @@ function view(){areaDefeito();if(!navVisible(S.route||"dashboard")){const first=
 function denied(){return `<div class="empty">O seu perfil não tem acesso a esta área.</div>`;}
 
 /* ========== pesquisa global ========== */
-function matchQ(p,q){const r=p.recurso||{};const o=M.obra[p.obraId]||{};return [p.numero,o.codigo,o.nome,r.matricula,M.via[r.viaturaId]?.matricula,M.via[r.viaturaId]?.ident,eqTxt(p),matDesc(p),TIPO[p.tipo]?.n,p.fornecedorNome,p.box,M.tr[r.transportadoraId]?.nome].join(" ").toLowerCase().qInc(q);}
+/* campos do pedido onde a pesquisa procura; servem também para as sugestões */
+function pedCampos(p){const r=p.recurso||{},o=M.obra[p.obraId],v=M.via[r.viaturaId],u=a=>[...new Set(a.map(x=>String(x||"").trim()).filter(Boolean))],L=[p.carga,...(p.linhas||[])].filter(Boolean);
+  return {num:u([p.numero]),obra:u([o?`${o.codigo} · ${o.nome}`:""]),cli:u([p.cliente]),
+    c:u(p.tipo==="viatura"?[]:[locTxt(p,"c"),p.localCarga,p.moradaCarga]),d:u([locTxt(p,"d"),p.localDescarga]),
+    mat:u([r.matricula,v&&(v.matricula||v.ident)]),maq:u((p.maquinas||[]).map(m=>[m.num&&"#"+m.num,m.classe,m.label].filter(Boolean).join(" · "))),
+    mtl:u(L.flatMap(l=>[l.descricao,M.mat[l.materialId]?.nome])),tr:u([M.tr[r.transportadoraId]?.nome]),forn:u([p.fornecedorNome]),mot:u([r.motorista]),
+    eq:u([p.equipamentoId?eqTxt(p):"",M.cat[catOf(p)]?.nome]),req:u([p.criadoPor?nome(p.criadoPor):""]),out:u([matDesc(p),TIPO[p.tipo]?.n,TIPO_SHORT[p.tipo],p.box,v&&v.ident])};}
+/* todas as palavras têm de aparecer, por qualquer ordem, sem distinguir maiúsculas nem acentos. "|" separa os campos, para não juntar o fim de um ao início de outro.
+   Uma sugestão escolhida (S.gqF) procura só no campo a que pertence */
+function matchQ(p,q){const n=normNome(q);if(!n)return true;const C=pedCampos(p),F=S.gqF&&normNome(S.gqF.q)===n?S.gqF:null;if(F)return (C[F.k]||[]).some(t=>normNome(t)===n);
+  const h=normNome(Object.values(C).flat().join(" ¦ "));return n.split(" ").every(w=>h.qInc(w));}
+const GQ_G=[["num","Pedido"],["obra","Obra"],["cli","Cliente"],["c","Local de carga"],["d","Local de descarga"],["mat","Matrícula"],["maq","Máquina"],["mtl","Material"],["eq","Tipo de transporte"],["forn","Fornecedor"],["tr","Transportadora"],["mot","Motorista"],["req","Requisitante"]];
+function gqItens(q){const ws=normNome(q).split(" ").filter(Boolean);if(ws.join("").length<2)return [];const m=new Map();
+  scope().forEach(p=>{const C=pedCampos(p);GQ_G.forEach(([k])=>(C[k]||[]).forEach(t=>{const n=normNome(t);if(!ws.every(w=>n.qInc(w)))return;const id=k+"|"+n,x=m.get(id)||{k,t,n:0,ini:n.split(/[\s·-]+/).some(y=>y.startsWith(ws[0]))};x.n++;m.set(id,x);}));});
+  const all=[...m.values()];return GQ_G.flatMap(([k,l])=>all.filter(x=>x.k===k).sort((a,b)=>(b.ini-a.ini)||b.n-a.n||a.t.localeCompare(b.t,"pt",{numeric:true})).slice(0,3).map(x=>({...x,l}))).slice(0,14);}
+let _gq=null;
+function gqFecha(){const p=document.getElementById("gqPop");if(p)p.remove();_gq=null;}
+function gqAbre(){const inp=document.getElementById("gq");if(!inp)return gqFecha();const it=gqItens(inp.value);if(!it.length)return gqFecha();let p=document.getElementById("gqPop");
+  if(!p){p=document.createElement("div");p.id="gqPop";p.className="cbx-pop";p.setAttribute("role","listbox");p.setAttribute("aria-label","Sugestões de pesquisa");document.body.appendChild(p);}
+  const r=inp.getBoundingClientRect();p.style.left=Math.max(8,r.left)+"px";p.style.top=(r.bottom+4)+"px";p.style.minWidth=Math.min(r.width,innerWidth-16)+"px";p.style.maxHeight=Math.min(420,innerHeight-r.bottom-12)+"px";
+  _gq={it,idx:-1};p.innerHTML=it.map((x,k)=>`<div class="cbx-it gq-it" role="option" data-gk="${k}"><small class="muted">${x.l}</small> <b>${esc(x.t)}</b>${x.k==="num"?"":` <small class="muted">${x.n}</small>`}</div>`).join("");}
+function gqEscolhe(k){const x=_gq&&_gq.it[k];if(!x)return;gqFecha();S.gq=x.t;S.gqF={q:x.t,k:x.k,l:x.l};S.pg.ped=0;S.pg.srch=0;const i=document.getElementById("gq");if(i)i.value=x.t;render();}
+document.addEventListener("input",e=>{if(e.target.id!=="gq")return;S.gqF=null;S.pg.ped=0;S.pg.srch=0;gqAbre();});
+document.addEventListener("focusout",e=>{if(e.target.id==="gq")setTimeout(()=>{if((document.activeElement||{}).id!=="gq")gqFecha();},180);});
+document.addEventListener("mousedown",e=>{const p=e.target.closest&&e.target.closest("#gqPop");if(!p)return;e.preventDefault();const it=e.target.closest("[data-gk]");if(it)gqEscolhe(+it.dataset.gk);});
+document.addEventListener("keydown",e=>{if(e.target.id!=="gq")return;if(e.key==="Escape"||e.key==="Enter"){if(e.key==="Enter"&&_gq&&_gq.idx>=0){e.preventDefault();return gqEscolhe(_gq.idx);}return gqFecha();}
+  if(!_gq||!["ArrowDown","ArrowUp"].includes(e.key))return;e.preventDefault();const n=_gq.it.length;_gq.idx=e.key==="ArrowDown"?(_gq.idx+1)%n:(_gq.idx<=0?n:_gq.idx)-1;document.querySelectorAll("#gqPop .gq-it").forEach((x,k)=>{x.classList.toggle("on",k===_gq.idx);if(k===_gq.idx)x.scrollIntoView({block:"nearest"});});});
 function viewSearch(){const q=S.gq.trim().toLowerCase();const ps=scope().filter(p=>matchQ(p,q));const os=S.d.obras.filter(o=>obraVisivel(o)&&`${o.codigo} ${o.nome} ${o.cliente||""}`.toLowerCase().qInc(q));
   return `<div class="phead"><div><h1>Resultados para “${esc(S.gq.trim())}”</h1><p>${ps.length} pedido(s) e ${os.length} obra(s).</p></div><button class="btn" data-act="clrq">Limpar pesquisa</button></div>
   ${pedTable("srch",ps)}${os.length?`<h2>Obras</h2>${tbl("srcho",[{k:"codigo",l:"Código",v:o=>`<span class="pn">${esc(o.codigo)}</span>`},{k:"nome",l:"Obra"}],os,{row:"obraDet"})}`:""}`;}
@@ -1700,13 +1737,38 @@ function vDash(){const f=S.f.dash;const RS=CFG().kpiResetEm||null;const base=app
 function refPrazoLabel(){return {previstoFim:"data e hora previstas de conclusão",previstoInicio:"data e hora previstas de início",pretendidaEm:"data e hora pretendidas pela obra"}[CFG().refPrazo];}
 
 /* ========== PEDIDOS ========== */
-function pedFilt(){const f=S.f.ped,q=f.q.trim().toLowerCase();let ps=scope();
-  if(f.ids){const s=new Set(f.ids);ps=ps.filter(p=>s.has(p.id));}
-  return ps.filter(p=>(!q||matchQ(p,q))&&(!f.area||pedArea(p)===f.area)&&(!f.tipo||p.tipo===f.tipo)&&(!f.estado||estV(p)===f.estado)&&(!f.prioridade||(f.prioridade==="urgente")===(p.prioridade==="urgente"))&&(!f.zona||zonaOf(p)===f.zona)&&(!f.obra||p.obraId===f.obra)&&(!f.cat||catOf(p)===f.cat)&&(!f.eq||eqIn(f.eq,p.equipamentoId))
-    &&(!f.mat||(p.carga&&p.carga.materialId===f.mat)||(p.linhas||[]).some(l=>l.materialId===f.mat))&&(!f.origem||origem(p)===f.origem)&&(!f.transp||p.recurso?.transportadoraId===f.transp)&&(!f.gestor||filtroGestor(p,f.gestor,true))
-    &&inRange(p.criadoEm,f.cDe,f.cAte)&&inRange(p.previstoInicio,f.pDe,f.pAte)&&inRange(p.inicioEfetivo,f.eDe,f.eAte)&&(!f.atraso||emAtraso(p))
-    /* cancelados num separador à parte (botão "Cancelados"); com filtro de Estado ou de análise mostra o que for pedido */
-    &&(f.ids||f.estado||(S.pedSusp?p.estado==="Suspenso":S.pedCanc?p.estado==="Cancelado":p.estado!=="Cancelado"&&p.estado!=="Suspenso")));}
+/* data efetiva do serviço: a planeada, se já tiver; senão a pedida pela obra */
+function pedNoPer(p,a,b){if(p.previstoInicio){const i=dayKey(p.previstoInicio),fp=fimPrevisto(p),e=fp?dayKey(new Date(fp).toISOString()):i;return i<=(b||"9999")&&(e<i?i:e)>=(a||"");}
+  const x=paInt(p);if(!x||x.i>(b||"9999")||x.e<(a||""))return false;for(let k=a>x.i?a:x.i,g=0;k<=x.e&&(!b||k<=b)&&g++<400;k=addDays(k,1))if(paConta(p,k))return true;return false;}
+const PED_PER=[["","Todas as datas"],["hoje","Hoje"],["amanha","Amanhã"],["semana","Esta semana"],["7d","Próximos 7 dias"],["int","Intervalo"]];
+function pedPerInt(f){const h=todayKey(),s=addDays(h,-dow(h));return f.per==="hoje"?[h,h]:f.per==="amanha"?[addDays(h,1),addDays(h,1)]:f.per==="semana"?[s,addDays(s,6)]:f.per==="7d"?[h,addDays(h,6)]:f.per==="int"&&(f.de||f.ate)?[f.de||"",f.ate||""]:null;}
+/* alterado: o conteúdo do pedido mudou depois da última intervenção no planeamento */
+const ALT_REL=/obra|viatura|variante|período|local de carga|destino|disponível|data pretendida|carga|materiais|máquinas|box|fornecedor|janela|hora/;
+function pedAlterado(p){if(![...PLAN,"Em execução"].includes(p.estado)||presC(p))return false;const H=p.historico||[];
+  for(let i=H.length-1;i>=0;i--){const a=String(H[i].acao||""),d=String(H[i].detalhe||"");if(["Editado",ALT_LAB.apr,ALT_LAB.plano].includes(a)&&d.startsWith("Alterado: ")){if(d.slice(10).split(", ").some(x=>ALT_REL.test(x)))return true;continue;}
+    if(/^(Pré-planeado|Planeamento |Enviado para aprovação|Alteração |Devolvido ao pré)/.test(a))return false;}return false;}
+const PED_PLA=[EST_PRE,EST_APR],pedAbr=p=>!FINAIS.includes(estV(p))&&!["Suspenso","Rascunho"].includes(p.estado);
+const PED_IND=[["por","Por agendar",p=>["Aprovado","Por agendar",...PED_PLA].includes(estV(p))],["age","Agendados",p=>estV(p)==="Agendado"],["exe","Em execução",p=>estV(p)==="Em execução"],["con","Concluídos",p=>estV(p)==="Concluído"&&(!!pedPerInt(S.f.ped)||pedNoPer(p,...pedPerInt({per:"semana"})))],
+  ["alt","Alterados",pedAlterado,"warn"],["atr","Atrasados",p=>emAtraso(p),"bad"],["urg","Urgentes",p=>p.prioridade==="urgente"&&pedAbr(p),"bad"]];
+const fArr=v=>Array.isArray(v)?v:[];
+const pedSoTudo=()=>!!S.gq.trim()&&S.pedTudo===S.gq.trim();
+/* pedidos que passam nos filtros, sem contar com o estado nem com o indicador: é a base dos números do topo */
+function pedBase(){const f=S.f.ped,q=S.gq.trim();let ps=scope();if(f.ids){const s=new Set(f.ids);ps=ps.filter(p=>s.has(p.id));}const I=pedPerInt(f),E=fArr(f.eqs);
+  return ps.filter(p=>(!f.area||pedArea(p)===f.area)&&(!f.tipo||p.tipo===f.tipo)&&(!f.prioridade||(f.prioridade==="urgente")===(p.prioridade==="urgente"))&&(!f.obra||p.obraId===f.obra)&&(!E.length||E.some(v=>v==="cat:"+catOf(p)||eqIn(v,p.equipamentoId)))&&(!I||pedNoPer(p,...I))&&(!q||matchQ(p,q)));}
+function pedFilt(base){const f=S.f.ped,E=fArr(f.ests),ind=PED_IND.find(x=>x[0]===f.ind);
+  /* suspensos e cancelados em separadores à parte; com filtro de estado, de análise ou "ver todos" mostra o que for pedido */
+  return (base||pedBase()).filter(p=>(!ind||ind[2](p))&&(!E.length||E.includes(estV(p)))&&(f.ids||E.length||pedSoTudo()||(S.pedSusp?p.estado==="Suspenso":S.pedCanc?p.estado==="Cancelado":p.estado!=="Cancelado"&&p.estado!=="Suspenso")));}
+function pedInds(base){const f=S.f.ped,pl=base.filter(p=>PED_PLA.includes(estV(p))).length;
+  return `<div class="p-ind" role="group" aria-label="Resumo operacional">${PED_IND.map(([k,l,fn,cls])=>{const n=base.filter(fn).length,on=f.ind===k;return `<button type="button" class="${on?"on":""} ${n&&cls||""}" id="ind_${k}" data-act="pedInd" data-a="${k}" aria-pressed="${on}" title="${on?"Voltar a ver todos":"Ver só estes pedidos"}"><b>${n}</b><span>${l}</span>${k==="por"&&pl?`<small>${pl} em planeamento</small>`:k==="con"&&!pedPerInt(f)?"<small>esta semana</small>":""}</button>`;}).join("")}</div>`;}
+/* caixa com escolha múltipla */
+function fMulti(k,label,todos,opts){const v=fArr(S.f.ped[k]),op=S.fPop===k,lab=!v.length?todos:v.length===1?String((opts.find(o=>o[0]===v[0])||[,v[0]])[1]).trim().replace(/^· /,""):`${v.length} escolhidos`;
+  return `<div class="fld f-mul"><span id="fml_${k}">${label}</span><button type="button" class="in ${v.length?"on":""}" id="fm_${k}" data-act="fPop" data-a="${k}" aria-expanded="${op}" aria-labelledby="fml_${k} fm_${k}"><span>${esc(lab)}</span><span aria-hidden="true">▾</span></button>${op?`<div class="f-pop" role="group" aria-label="${label}">${opts.map(([a,t])=>`<label class="${String(a).startsWith("cat:")?"glob":""}"><input type="checkbox" id="fo_${k}_${esc(String(a).replace(/\W/g,"_"))}" data-act="fTog" data-a="${k}|${esc(a)}" ${v.includes(a)?"checked":""}> ${esc(String(t).trim())}</label>`).join("")||'<small class="muted">Sem opções.</small>'}</div>`:""}</div>`;}
+/* filtros ativos, cada um com o seu botão para retirar */
+function pedChips(){const f=S.f.ped,o=[],E=fArr(f.eqs),nq=v=>v.startsWith("cat:")?M.cat[v.slice(4)]?.nome||"—":eqName(v),I=PED_IND.find(x=>x[0]===f.ind),D=pedPerInt(f);
+  if(S.gq.trim())o.push(["gq",`${S.gqF?S.gqF.l:"Pesquisa"}: ${S.gq.trim()}`]);if(f.ids)o.push(["ids","Análise: "+f.idsLabel]);if(I)o.push(["ind",I[1]]);
+  if(D)o.push(["per",f.per==="int"?(f.de?"Desde "+fmtD(f.de):"")+(f.ate?(f.de?" até ":"Até ")+fmtD(f.ate):""):PED_PER.find(x=>x[0]===f.per)[1]]);
+  if(f.area)o.push(["area",servNome(f.area)]);fArr(f.ests).forEach(e=>o.push(["ests|"+e,e]));if(f.tipo)o.push(["tipo",TIPO_SHORT[f.tipo]]);E.forEach(v=>o.push(["eqs|"+v,nq(v)]));if(f.obra)o.push(["obra",obraName(f.obra)]);if(f.prioridade)o.push(["prioridade",f.prioridade==="urgente"?"Só urgentes":"Não urgentes"]);
+  return o;}
 /* Lista de pedidos: Tipo · Local de carga · Local de descarga · Pedido · Início · Fim · Estado · Prioridade */
 const pedIni=p=>p.tipo==="viatura"||(p.periodoInicio&&p.periodoFim)?p.periodoInicio||p.pretendidaEm:p.pretendidaEm||p.periodoInicio;
 const locCel=(t,full)=>t?`<span class="loc-c loc-2" title="${esc(full&&full!==t?t+" · "+full:t)}">${esc(t)}</span>`:'<span class="muted">—</span>';
@@ -1755,16 +1817,17 @@ function pedGrpCells(rs){const p=rs[0],o=M.obra[p.obraId];const nome=o?`${o.codi
     periodoFim:fim.length?`<span class="num">${fmtDT(fim[fim.length-1])}</span>`:'<span class="muted">—</span>',
     estado:cnt(rs,x=>x.estado).map(([e,n])=>`<span class="chip ${EST_CLS[e]||"c-idle"}">${n} ${esc(e)}</span>`).join(" "),
     prioridade:pr?chipP(pr.prioridade):""};}
-function vPedidos(){const f=S.f.ped;["mat","cAte","pAte","eDe","eAte"].forEach(k=>{f[k]="";});const ps=pedFilt();const users=S.d.utilizadores;
-  return `<div class="phead"><div><h1>${S.pedSusp?"Pedidos suspensos":S.pedCanc?"Pedidos cancelados":"Pedidos de transporte"}</h1><p>${ps.length} pedido(s)${S.pedSusp?" sem data, à espera de serem retomados":S.pedCanc?"":" para executar"}${f.ids?` · filtro de análise: <b>${esc(f.idsLabel)}</b> <button class="btn sm" data-act="clrids">Remover</button>`:""}</p></div>
+function vPedidos(){const f=S.f.ped,base=pedBase(),ps=pedFilt(base),chips=pedChips(),todosP=scope(),uE=new Set(todosP.map(p=>p.equipamentoId)),uS=new Set(todosP.map(estV));
+  const fora=S.gq.trim()&&!pedSoTudo()?todosP.filter(p=>matchQ(p,S.gq)).length-ps.length:0;
+  return `<div class="phead"><div><h1>${S.pedSusp?"Pedidos suspensos":S.pedCanc?"Pedidos cancelados":"Pedidos de transporte"}</h1><p>${ps.length} pedido(s)${S.pedSusp?" sem data, à espera de serem retomados":""}</p></div>
    <div class="row">${(()=>{const nS=scope().filter(p=>p.estado==="Suspenso"&&(!f.area||pedArea(p)===f.area)).length;return `<button class="btn ${S.pedSusp?"pri":""}" data-act="pedSusp" aria-pressed="${!!S.pedSusp}">${S.pedSusp?"← Pedidos para executar":`Suspensos (${nS})`}</button>`;})()}${(()=>{const nC=scope().filter(p=>p.estado==="Cancelado").length;return `<button class="btn ${S.pedCanc?"pri":""}" data-act="pedCanc" aria-pressed="${!!S.pedCanc}" title="${S.pedCanc?"Voltar aos pedidos para executar":"Ver os pedidos cancelados"}">${S.pedCanc?"← Pedidos para executar":`Cancelados (${nC})`}</button>`;})()}${can.log()?`<label class="btn" for="up_cis">Importar pedidos de cisternas (Excel)<input id="up_cis" type="file" accept=".xlsx,.xls" data-cis="1" hidden></label>`:""}<button class="btn ${S.pedAgr!==false?"pri":""}" data-act="pedAgr" aria-pressed="${S.pedAgr!==false}" title="Juntar numa linha os pedidos da mesma obra">${S.pedAgr!==false?"✓ Agrupado por obra":"Agrupar por obra"}</button><button class="btn" data-act="exp" data-a="ped|xlsx">Exportar Excel</button><button class="btn" data-act="exp" data-a="ped|pdf">Exportar PDF</button></div></div>
-  <div class="filters">${fld("f.ped.q","Pesquisar",{live:true,ph:"nº, obra, matrícula…"})}${fld("f.ped.area","Área de negócio",{type:"select",opts:[["","Todas"],...optArea()]})}${fld("f.ped.tipo","Tipo de pedido",{type:"select",opts:optTipos()})}${fld("f.ped.estado","Estado",{type:"select",opts:opt0().concat(ESTADOS.map(e=>[e,e]))})}${fld("f.ped.prioridade","Prioridade",{type:"select",opts:opt0("Todas").concat([["urgente","Urgente"],["normal","Não urgente"]])})}
-   ${fld("f.ped.zona","Zona",{type:"select",opts:optZonas("Todas")})}${fld("f.ped.obra","Obra",{type:"select",opts:optObras("Todas",true)})}${fld("f.ped.cat","Categoria",{type:"select",opts:optCats("Todas")})}${fld("f.ped.eq","Equipamento",{type:"select",opts:optEqs(f.cat)})}
-   ${fld("f.ped.origem","Origem",{type:"select",opts:optOrig})}${fld("f.ped.transp","Transportadora",{type:"select",opts:optTransp("Todas")})}
-   ${fld("f.ped.gestor","Gestor responsável",{type:"select",opts:optGestores()})}
-   ${fld("f.ped.cDe","Criado desde",{type:"date"})}${fld("f.ped.pDe","Previsto desde",{type:"date"})}
-   ${fld("f.ped.atraso","Só em atraso",{type:"check"})}<button class="btn ghost" data-act="clrf" data-a="ped">Limpar filtros</button></div>
-  ${scope().length?(S.pedCanc||S.pedSusp?"":pedLeg(true))+pedTable("ped",ps):`<div class="empty"><b>Ainda não há pedidos.</b><br>Os pedidos aparecem aqui depois de um gestor de obra os criar em “Novo pedido”.</div>`}`;}
+  ${pedInds(base)}
+  <div class="filters p-fil"><label class="fld"><span>Data do serviço</span><select class="no-cbx" id="i_f_ped_per" data-b="f.ped.per">${PED_PER.map(x=>`<option value="${x[0]}" ${x[0]===(f.per||"")?"selected":""}>${x[1]}</option>`).join("")}</select></label>${f.per==="int"?fld("f.ped.de","De",{type:"date"})+fld("f.ped.ate","Até",{type:"date"}):""}
+   ${fMulti("ests","Estado","Todos",ESTADOS.filter(e=>uS.has(e)||fArr(f.ests).includes(e)).map(e=>[e,e]))}${fld("f.ped.tipo","Tipo de pedido",{type:"select",opts:optTipos()})}${fMulti("eqs","Tipo de transporte","Todos",optTipoViatura(eqs("",true).filter(e=>uE.has(e.id)||fArr(f.eqs).includes(e.id))).slice(1))}
+   ${fld("f.ped.obra","Obra",{type:"select",opts:optObras("Todas",true)})}${fld("f.ped.prioridade","Prioridade",{type:"select",opts:opt0("Todas").concat([["urgente","Urgente"],["normal","Não urgente"]])})}${fld("f.ped.area","Área de negócio",{type:"select",opts:[["","Todas"],...optArea()]})}</div>
+  ${chips.length?`<div class="p-chips"><small class="muted">Filtros ativos</small>${chips.map(([k,l])=>`<button type="button" class="chip" data-act="pedFx" data-a="${esc(k)}" title="Retirar este filtro">${esc(l)} <span aria-hidden="true">✕</span></button>`).join("")}<button type="button" class="btn sm ghost" data-act="clrf" data-a="ped">Limpar filtros</button></div>`:""}
+  ${fora>0?`<div class="note p-fora">Há mais <b>${fora}</b> pedido(s) com esta pesquisa fora dos filtros atuais, incluindo suspensos e cancelados. <button class="btn sm" data-act="pedTudo">Ver todos</button></div>`:""}
+  ${todosP.length?(S.pedCanc||S.pedSusp?"":pedLeg(true))+pedTable("ped",ps):`<div class="empty"><b>Ainda não há pedidos.</b><br>Os pedidos aparecem aqui depois de um gestor de obra os criar em “Novo pedido”.</div>`}`;}
 
 /* ========== NOVO / EDITAR PEDIDO ========== */
 function obraLocal(o){return o?[o.nome,o.morada].filter(Boolean).join(", "):"";}
@@ -3819,7 +3882,7 @@ const A={
   async setEixos(a){if(!can.defs())return;const[id,n]=a.split("|");const v=M.via[id];if(!v)return;const nv=vEixos(v)===+n?null:+n;
     await W(()=>db.doc("viaturas/"+id).update({eixos:nv,alteradoEm:nowISO(),alteradoPor:S.me.id}),nv?`${v.matricula||v.ident}: ${nv} eixos.`:`${v.matricula||v.ident}: eixos por definir.`);v.eixos=nv;render();},
   grpTog(a){S.grpOpen=S.grpOpen||{};S.grpOpen[a]=!S.grpOpen[a];render();},
-  pedCanc(){S.pedCanc=!S.pedCanc;S.pedSusp=false;S.f.ped.estado="";S.pg.ped=0;render();},
+  pedCanc(){S.pedCanc=!S.pedCanc;S.pedSusp=false;S.f.ped.ests=[];S.f.ped.ind="";S.pg.ped=0;render();},
   pedAgr(){S.pedAgr=S.pedAgr===false;try{localStorage.setItem("cpsa_pedagr",S.pedAgr?"1":"0");}catch(e){}render();},
   todaFrota(){S.todaFrota=!S.todaFrota;try{localStorage.setItem("cpsa_todafrota2",S.todaFrota?"1":"0");}catch(e){}render();},
   agSide(){S.agSideOff=!S.agSideOff;try{localStorage.setItem("cpsa_agside",S.agSideOff?"off":"on");}catch(e){}render();},
@@ -3943,19 +4006,24 @@ const A={
     if(ag.length){toast(`Não é possível separar: ${ag.map(x=>x.numero+" ("+x.estado+")").join(", ")}. Desagende primeiro.`,"bad");return;}
     for(const x of sib)await savePed(x,{combId:null,combIdx:null,combTot:null,combRota:null,historico:hist(x,"Carga separada",`Deixou de estar combinada com ${sib.filter(y=>y.id!==x.id).map(y=>y.numero).join(", ")}`)});
     S.agSel=new Set();toast(`Carga separada: ${sib.map(x=>x.numero).join(", ")} voltaram a ser pedidos independentes.`);render();}, closeBg(a,t,e){if(e.target===t&&_downScrim===t){S.modal=S.modal&&S.modal.ret==="prog"&&S.impProg?{t:"impProg"}:null;render();}},
-  clrq(){S.gq="";render();},
+  clrq(){S.gq="";S.gqF=null;render();},
   kpiReset(){S.kpiConf=true;render();},
   kpiResetNo(){S.kpiConf=false;render();},
   async kpiResetOk(){if(realRole()!=="admin")return;S.kpiConf=false;await W(()=>db.doc("cfg/geral").set({...CFG(),kpiResetEm:nowISO(),kpiResetPor:S.me.id}),"Indicadores reiniciados. A contar a partir de agora.");render();},
   async kpiUndo(){if(realRole()!=="admin")return;await W(()=>db.doc("cfg/geral").set({...CFG(),kpiResetEm:null,kpiResetPor:null}),"Reset anulado. Os indicadores voltam a contar todos os pedidos.");render();},
-  clrf(k){const keep={ped:{},dash:{},ag:{vista:S.f.ag.vista,data:S.f.ag.data},ext:{tab:S.f.ext.tab,gran:S.f.ext.gran},rel:{tab:S.f.rel.tab,gran:S.f.rel.gran}}[k];Object.keys(S.f[k]).forEach(x=>{if(!(x in keep))S.f[k][x]=x==="ids"?null:"";});Object.assign(S.f[k],keep);render();},
+  clrf(k){if(k==="ped"){S.gq="";S.gqF=null;S.pg.ped=0;}const keep={ped:{},dash:{},ag:{vista:S.f.ag.vista,data:S.f.ag.data},ext:{tab:S.f.ext.tab,gran:S.f.ext.gran},rel:{tab:S.f.rel.tab,gran:S.f.rel.gran}}[k];Object.keys(S.f[k]).forEach(x=>{if(!(x in keep))S.f[k][x]=x==="ids"?null:"";});Object.assign(S.f[k],keep);render();},
+  pedInd(k){const f=S.f.ped;f.ind=f.ind===k?"":k;if(f.ind){f.ests=[];S.pedSusp=S.pedCanc=false;}S.pg.ped=0;render();},
+  fPop(k){S.fPop=S.fPop===k?"":k;render();},
+  fTog(a){const i=a.indexOf("|"),k=a.slice(0,i),v=a.slice(i+1),L=fArr(S.f.ped[k]);S.f.ped[k]=L.includes(v)?L.filter(x=>x!==v):L.concat(v);if(k==="ests"&&S.f.ped.ests.length)S.f.ped.ind="";S.pg.ped=0;render();},
+  pedFx(a){const f=S.f.ped,i=a.indexOf("|");if(i>0){const k=a.slice(0,i),v=a.slice(i+1);f[k]=fArr(f[k]).filter(x=>x!==v);}else if(a==="gq"){S.gq="";S.gqF=null;}else if(a==="ids"){f.ids=null;f.idsLabel="";}else if(a==="per")f.per=f.de=f.ate="";else f[a]="";S.pg.ped=0;render();},
+  pedTudo(){Object.keys(S.f.ped).forEach(x=>S.f.ped[x]=x==="ids"?null:"");S.pedSusp=S.pedCanc=false;S.pedTudo=S.gq.trim();S.pg.ped=0;render();},
   clrids(){S.f.ped.ids=null;S.f.ped.idsLabel="";render();},
-  drill(k){const d=S.drill[k];if(!d)return;Object.keys(S.f.ped).forEach(x=>S.f.ped[x]="");S.f.ped.ids=d.ids;S.f.ped.idsLabel=d.label;S.modal=null;location.hash="pedidos";render();},
+  drill(k){const d=S.drill[k];if(!d)return;S.pedSusp=S.pedCanc=false;Object.keys(S.f.ped).forEach(x=>S.f.ped[x]="");S.f.ped.ids=d.ids;S.f.ped.idsLabel=d.label;S.modal=null;location.hash="pedidos";render();},
   tab(a){const[k,t]=a.split("|");S.f[k].tab=t;S.f[k].sel="";if(k==="ext"&&S.route!=="externos"){S.modal=null;location.hash="externos";}render();},
   sim(a){S.sim=a||null;S.form=null;render();},
   novo(){S.form=null;render();},
   novoObra(id){S.form=novoForm();S.form.obraId=id;S.modal=null;location.hash="novo";render();},
-  obraPeds(id){Object.keys(S.f.ped).forEach(x=>S.f.ped[x]=x==="ids"?null:"");S.f.ped.obra=id;S.modal=null;location.hash="pedidos";render();},
+  obraPeds(id){S.pedSusp=S.pedCanc=false;Object.keys(S.f.ped).forEach(x=>S.f.ped[x]=x==="ids"?null:"");S.f.ped.obra=id;S.modal=null;location.hash="pedidos";render();},
   cancelForm(){S.form=null;location.hash="pedidos";},
   setTipo(k){const F=S.form;if(!F||F.tipo===k)return;F.tipo=k;if(!F.id){if(k==="viatura"){if(!String(F.instrucoes||"").trim())F.instrucoes=SERV_DEF;}else if(String(F.instrucoes||"").trim()===SERV_DEF)F.instrucoes="";}F.err="";F.categoriaId=k==="cisterna"?"cisternas":"";F.equipamentoId="";F.variante="";aplicarLocaisPadrao(F);if(NOVO_LAY.includes(k)){if(F.obraDesc===undefined||F.obraDesc==="")F.obraDesc=F.obraId||"";if(k==="armazem"&&!F.obraCarga){const o=S.d.obras.find(o=>String(o.codigo).trim()==="401");if(o)F.obraCarga=o.id;}if(k==="fornecedor")fornMudou(F);if(F.obraCarga)obraLocSet(F,"c",F.obraCarga);if(F.obraDesc)obraLocSet(F,"d",F.obraDesc);}fornAssumir(F);render();},
   maqTog(n){const F=S.form;if(!F)return;const i=F.maquinas.indexOf(n);if(i>=0)F.maquinas.splice(i,1);else{F.maquinas.push(n);const L=PS.eqLoc[n];if(L&&L.loc&&(!F.localCarga||F.localCarga===F._auto.c)){F.localCarga=L.loc;F.coordCarga="";locAssumir(F);F._auto.c=F.localCarga;}}render();},
@@ -3976,7 +4044,7 @@ const A={
   async doSuspender(){const m=S.modal,p=M.ped[m.id],mot=String(m.f.motivo||"").trim();if(!mot){m.err="Indique a justificação da suspensão.";return faltaRender();}const e=suspImp(p);if(e){m.err=e;return render();}
     await savePed(p,{...suspDados(p,mot),...suspZero(p),estado:"Suspenso",historico:hist(p,"Suspenso",mot)},`${p.numero} suspenso.`);S.modal=null;render();},
   paTab(a){S.paSusp=a==="s";render();},
-  pedSusp(){S.pedSusp=!S.pedSusp;S.pedCanc=false;S.f.ped.estado="";S.pg.ped=0;render();},
+  pedSusp(){S.pedSusp=!S.pedSusp;S.pedCanc=false;S.f.ped.ests=[];S.f.ped.ind="";S.pg.ped=0;render();},
   editar(id){const p0=M.ped[id],p=p0&&p0.suspenso?{...p0,...(p0.suspDatas||{})}:p0;const c=p.carga||{};S.form={...novoForm(),id,destPend:!!p.destinoPendente,suspenso:!!p.suspenso&&!(p.destinoPendente&&p.suspMotivo===SUSP_RC),suspMotivo:p.suspMotivo===SUSP_RC?"":p.suspMotivo||"",tipo:p.tipo||"",obraId:p.obraId,logisticaId:p.logisticaId||"",logisticaIds:logIds(p),_logMan:true,vQtd:"1",vExtra:[],mExtra:(p.linhas||[]).slice(1).map(l=>({cDesc:l.descricao||M.mat[l.materialId]?.nome||"",cMat:l.materialId||"",cPeso:l.peso??"",cVol:l.volumes??"",cUn:linUn(l,p),cLk:l.lk||"",cC:l.c??"",cL:l.l??"",cA:l.a??""})),maqModo:"igual",maqLoc:{},prioridade:p.prioridade||"normal",urgente:p.prioridade==="urgente",area:pedArea(p),categoriaId:p.categoriaId||"",equipamentoId:p.equipamentoId||"",variante:p.variante||"",
     periodoInicio:toInput(p.periodoInicio),periodoFim:toInput(p.periodoFim),box:p.box||"",fornecedorId:p.fornecedorId||(p.fornecedorNome?"__outro":""),fornecedorNome:p.fornecedorNome||"",moradaCarga:p.moradaCarga||(p.tipo==="fornecedor"&&p.localCarga&&p.localCarga===fornLoc(M.forn[p.fornecedorId]).m?p.localCarga:""),_morKey:p.moradaCarga?coordKey(p.coordCarga):"",
     cDesc:c.descricao||(p.tipo!=="cisterna"&&M.mat[c.materialId]?.nome)||"",cMat:c.materialId||"",cC:c.c??"",cL:c.l??"",cA:c.a??"",cPeso:c.peso??"",cVol:c.volumes??"",cUn:c.volumes!=null?linUn(c,p):"pal",cLk:((p.linhas||[])[0]||{}).lk||"",nCargas:p.nCargas??"1",...(p.massas?{mOp:p.massas.op||"massas",mEnc:p.massas.encarregado||"",mCarro:p.massas.carro||"semi",mTon:p.massas.ton??"",mModo:p.massas.modo||"virada",mUnica:!!p.massas.unica,mCap:p.massas.cap??"",mDur:p.massas.periodo||"carga"}:{}),maquinas:(p.maquinas||[]).map(m=>m.num),maqDisp:toInput(p.maqDisp),kmManual:p.kmManual??"",
@@ -4372,7 +4440,7 @@ async function saveFile(name,data){if(!DL){toast("Descarregar ficheiros não est
   try{await DL.save({filename:name,data});toast("Ficheiro pronto.");}catch(e){if(e&&e.code==="declined")return;toast(e&&e.code==="rate_limited"?"Já há uma transferência em curso. Tente daqui a pouco.":"Não foi possível descarregar o ficheiro.","bad");}}
 function filtrosTxt(f,map){return Object.entries(f).filter(([k,v])=>v&&map[k]).map(([k,v])=>`${map[k]}: ${typeof v==="boolean"?"sim":({tipo:TIPO_SHORT[v],zona:M.zona[v]?.nome,obra:obraName(v),cat:M.cat[v]?.nome,eq:eqName(v),transp:M.tr[v]?.nome,mat:M.mat[v]?.nome,gestor:nome(v),origem:v==="externa"?"Externo":"Própria"}[k]||v)}`).join("; ")||"Sem filtros";}
 function exportData(w){const FM={q:"Pesquisa",tipo:"Tipo de pedido",estado:"Estado",prioridade:"Prioridade",zona:"Zona",obra:"Obra",cat:"Categoria",eq:"Equipamento",mat:"Material",origem:"Origem",transp:"Transportadora",gestor:"Gestor",cDe:"Criado desde",cAte:"Criado até",pDe:"Previsto desde",pAte:"Previsto até",eDe:"Executado desde",eAte:"Executado até",atraso:"Só em atraso",de:"Desde",ate:"Até",idsLabel:"Seleção"};
-  if(w==="ped"){const ps=pedFilt();return{titulo:"Lista de pedidos de transporte",periodo:filtrosTxt(S.f.ped,FM),defs:"Datas em hora de Portugal. Tempos: aprovação = aprovação − submissão; resposta = início efetivo − criação; execução = conclusão − início efetivo.",
+  if(w==="ped"){const ps=pedFilt();return{titulo:"Lista de pedidos de transporte",periodo:pedChips().map(x=>x[1]).join("; ")||"Sem filtros",defs:"Datas em hora de Portugal. Tempos: aprovação = aprovação − submissão; resposta = início efetivo − criação; execução = conclusão − início efetivo.",
     head:["Nº","Tipo","Estado","Prioridade","Obra","Zona","Categoria","Equipamento","Pedido","Local carga","Local descarga","Criado","Submetido","Aprovado","Disponível a partir de","Pretendido / entregar até","Previsto início","Previsto fim","Início efetivo","Conclusão efetiva","Origem","Viatura/transportadora","Motorista","Custo previsto (€)","Custo efetivo (€)","T. aprovação","T. execução","Em atraso"],
     rows:ps.sort((a,b)=>String(b.numero).localeCompare(a.numero)).map(p=>[p.numero,TIPO_SHORT[p.tipo]||"",estV(p),prioTxt(p.prioridade),destTxt(p),M.zona[zonaOf(p)]?.nome||"",M.cat[catOf(p)]?.nome||"",eqTxt(p),matDesc(p),locTxt(p,"c"),locTxt(p,"d"),fmtDT(p.criadoEm),fmtDT(p.submetidoEm),fmtDT(p.aprovadoEm),janTxt(p),fmtPed(p.pretendidaEm,p.pretendidaSemHora),fmtDT(p.previstoInicio),fmtDT(p.previstoFim),fmtDT(p.inicioEfetivo),fmtDT(p.conclusaoEfetiva),
       origem(p)==="externa"?"Externo":origem(p)==="propria"?"Própria":"",recursoTxt(p),p.recurso?.motorista||"",numOr(p.recurso?.custoPrevisto)??"",numOr(p.recurso?.custoEfetivo)??"",fmtDur(tAprov(p)),fmtDur(tExec(p)),emAtraso(p)?"Sim":""])};}
@@ -4793,8 +4861,10 @@ document.addEventListener("keydown",e=>{if(!["preplan","paraaprov","planfinal"].
   else if((k==="p"||k==="P")&&S.route==="preplan"){e.preventDefault();A.agSide();}
   else if(k==="?"){e.preventDefault();A.atalhos();}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ctxEl){hideCtx();return;}if(e.key==="Escape"){if(S.modal){S.modal=null;render();}else if(S.notifOpen){S.notifOpen=false;render();}}});
+document.addEventListener("mousedown",e=>{if(S.fPop&&!(e.target.closest&&e.target.closest(".f-mul"))){S.fPop="";setTimeout(render,200);}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.fPop){S.fPop="";render();}});
 window.addEventListener("hashchange",route);
-function route(){let h=(location.hash||"#dashboard").slice(1);h={agenda:"planfinal",aprovacoes:"preplan"}[h]||h;S.route=NAV_ROUTES.some(n=>n[0]===h)?h:"dashboard";S.gq="";S.notifOpen=false;S.menu=false;render();window.scrollTo(0,0);}
+function route(){let h=(location.hash||"#dashboard").slice(1);h={agenda:"planfinal",aprovacoes:"preplan"}[h]||h;S.route=NAV_ROUTES.some(n=>n[0]===h)?h:"dashboard";S.gq="";S.gqF=null;S.fPop="";S.notifOpen=false;S.menu=false;render();window.scrollTo(0,0);}
 /* largura da coluna Pedidos (Pré-planeamento): arrastar a barra, setas do teclado ou duplo clique para repor; fica guardada neste browser */
 const AG_W0=300;let _agw=null;
 function agLarg(px,guardar){const l=document.querySelector(".ag-layout"),mx=Math.max(AG_W0,Math.min(760,(l?l.getBoundingClientRect().width:1200)-420));const w=Math.round(Math.max(220,Math.min(mx,px)));
