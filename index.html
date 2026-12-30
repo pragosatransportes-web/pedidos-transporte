@@ -1776,7 +1776,7 @@ function vNovo(){if(!can.pedido())return denied();if(!S.form)S.form=novoForm();c
    `<div class="row nv-bar"><small class="muted" style="max-width:48ch">O pedido entra na lista de pedidos, por agendar. A Logística faz o pré-planeamento, que é aprovado antes de passar a planeamento final.</small><button class="btn bad" data-act="anularForm">${F.id?"Cancelar edição":"Anular pedido"}</button><button class="btn" data-act="guardarPed" data-a="0">Guardar rascunho</button><button class="btn pri" data-act="guardarPed" data-a="1">Submeter pedido</button></div>`)).replace(/class="form-sec(?=[ "])/g,'class="form-sec cpt');}
 /* ===== Novo pedido: os mesmos 7 quadros, com o mesmo número e no mesmo sítio, em todos os tipos =====
    1 Identificação (quem) · 2 Viatura (esq.) | 3 Material ou serviço (dir.) · 4 Local de carga (esq.) | 5 Local de descarga (dir.) · 6 Datas (início à esq., fim à dir.) · 7 Observações
-   Exceção: Atribuir viatura não tem o 4; o 5 (Local de trabalho) fica à esquerda, com o mapa à direita */
+   Exceção: Atribuir viatura não tem o 4; o 5 (Local de trabalho) fica à esquerda, com o mapa à direita. Máquinas não tem o 2; o 3 ocupa a linha toda */
 const NV_Q={1:"Quem",2:"Com quê",3:"O quê",4:"De onde",5:"Para onde",6:"Quando",7:"Notas"};
 const nvSec=(n,tit,body,cls,extra)=>`<section class="form-sec ${cls||""}" data-nv="${n}"><header><span class="k">${n}</span><h3>${tit}</h3><span class="nv-q">${NV_Q[n]}</span>${extra||""}</header><div>${body}</div></section>`;
 const nvNA=t=>`<p class="full nv-na">${t}</p>`;
@@ -1983,7 +1983,7 @@ function secTipo(F){const t=F.tipo;let via="",mat="",tm="Material";
     via=fld("form.equipamentoId","Tipo de viatura",{type:"select",cls:"nv-obra",opts:[["","Indiferente (define-se no agendamento)"]].concat(eqs("cisternas").map(e=>[e.id,e.nome]))});
     mat=`<div class="full nv-dims nv-d2">${fld("form.cMat","Material",{type:"select",req:true,opts:[["","Selecione"]].concat(ms.map(m=>[m.id,m.nome]),[["__outro","Outro (descrição livre)"]]),hint:cl&&(cl.materiais||[]).length?`Produtos que ${cl.nome} consome.`:""})}${F.cMat==="__outro"?fld("form.cMatOutro","Descrição do material",{req:true,ph:"Ex.: Cal hidratada"}):""}${fld("form.cDesc","Produto (como vem no pedido)",{ph:"Ex.: CEM II/B-L 42,5R"})}</div>
      <div class="full nv-dims nv-d3">${fld("form.nCargas","Nº de cargas",{type:"number",min:1,req:true})}${fld("form.cPeso","Quantidade total (t)",{type:"number",step:"any",min:0})}</div>`;}
-  else if(t==="maquina"){tm="Máquinas";via=nvNA("Porta-máquinas. O conjunto escolhe-se ao agendar.")+(F.maquinas.length&&!(F.maqModo==="por"&&!F.id)?nvNA("A análise em baixo mostra que conjuntos levam estas máquinas."):"");mat=maqPicker(F);}
+  else if(t==="maquina"){return ["",nvSec(3,"Máquinas",maqPicker(F),"nv-mqs")];} /* sem quadro Viatura: é sempre porta-máquinas e o conjunto escolhe-se ao agendar */
   return [nvSec(2,"Viatura",via,"nv-m"),nvSec(3,tm,mat,"nv-m")];}
 const nvViaOpc=(F,vs)=>`${catFld()}${fld("form.equipamentoId","Viatura (opcional)",{type:"select",dis:!F.categoriaId,opts:[["",F.categoriaId?"Indiferente":"Escolha primeiro o tipo"]].concat(eqs(F.categoriaId).map(e=>[e.id,e.nome])),hint:"Se não indicar, a Logística escolhe ao agendar."})}${vs.length?fld("form.variante","Variante (opcional)",{type:"select",opts:[["","Indiferente"]].concat(vs.map(v=>[v,v]))}):""}`;
 /* instruções que vieram da importação: ficam bloqueadas até carregar em "Editar" */
