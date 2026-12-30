@@ -2775,16 +2775,25 @@ function obraDto(o){if(!o)return [];const RX=/(?:\+|00)?\d(?:[\s.\-]?\d){8,13}/g
 function pedEncs(p,dia){const tel=e=>e?String(e.telemovel||e.extensao||"").trim():"";const m=p.massas;
   if(p.tipo==="massas"&&m&&m.encarregado){const e=M.enc[m.encarregadoId]||(S.d.encarregados||[]).find(x=>PROG.normEnc(x.nome)===PROG.normEnc(m.encarregado));return [{nome:m.encarregado,tel:tel(e)}];}
   const oid=p.obraId||(obraDeTexto(p.localDescarga)||{}).id;return oid?encObra(oid,dia):[];}
+/* sub-obras: 2515.10, 2515.5… são a mesma obra que a 2515. As instalações (401, 408.1…) são locais próprios */
+const codN=c=>String(c||"").trim().toLowerCase().replace(/\s+/g,"");
+const obraFam=c=>{const k=codN(c),m=/^4\d\d(\.\d+)?$/.test(k)?null:k.match(/^(\d{3,})[.\/-]\d+$/);return m?m[1]:k;};
+/* linhas da folha verde que servem uma obra (id ou código) num dia: as da própria obra; sem elas, as da obra principal; sem elas, as de outra sub-obra. Devolve um teste por linha */
+function progDaObra(oid,dia,cod){const w=(S.d.programacao||[]).find(x=>x.id===PROG.semKey(dia)),o=M.obra[oid],c=codN(o?o.codigo:cod),fam=obraFam(c);
+  const E=((w&&w.linhas)||[]).filter(l=>!l.sem&&l.encId&&M.enc[l.encId]).flatMap(l=>((l.dias||{})[dia]||[])).filter(e=>e.tipo==="obra"),ec=e=>codN(e.codigo||(M.obra[e.obraId]||{}).codigo),id=e=>e.obraId||(obraEstado(e.codigo).o||{}).id;
+  return [e=>oid&&id(e)?id(e)===oid:!!c&&ec(e)===c,e=>!!fam&&ec(e)===fam,e=>!!fam&&obraFam(ec(e))===fam].find(t=>E.some(t))||(()=>false);}
+/* DTO da obra; numa sub-obra sem DTO, o da obra principal */
+function obraDtoFam(o){if(!o)return [];const L=obraDto(o);if(L.length&&(L[0].nome||L[0].tel))return L;const fam=obraFam(o.codigo),r=fam!==codN(o.codigo)&&S.d.obras.find(x=>codN(x.codigo)===fam);return r?obraDto(r):L;}
 /* encarregado(s) de uma obra no dia pela folha verde; sem encarregado, o DTO. cod: obra que só existe na folha verde, ainda sem ficha */
-function encObra(oid,dia,cod){const tel=e=>e?String(e.telemovel||e.extensao||"").trim():"",w=(S.d.programacao||[]).find(x=>x.id===PROG.semKey(dia)),out=new Map();
-  ((w&&w.linhas)||[]).forEach(l=>{if(l.sem||!l.encId||!M.enc[l.encId])return;if(((l.dias||{})[dia]||[]).some(e=>{if(e.tipo!=="obra")return false;const id=e.obraId||(obraEstado(e.codigo).o||{}).id;return oid?id===oid:!id&&!!cod&&locPal(e.codigo)===cod;})){const e=M.enc[l.encId];out.set(l.encId,{nome:String(e.nome||"").replace(/\([^)]*\)/g,"").trim(),tel:tel(e)});}});
-  return out.size?[...out.values()]:obraDto(M.obra[oid]);}
+function encObra(oid,dia,cod){const tel=e=>e?String(e.telemovel||e.extensao||"").trim():"",w=(S.d.programacao||[]).find(x=>x.id===PROG.semKey(dia)),out=new Map(),serve=progDaObra(oid,dia,cod);
+  ((w&&w.linhas)||[]).forEach(l=>{if(l.sem||!l.encId||!M.enc[l.encId])return;if(((l.dias||{})[dia]||[]).some(e=>e.tipo==="obra"&&serve(e))){const e=M.enc[l.encId];out.set(l.encId,{nome:String(e.nome||"").replace(/\([^)]*\)/g,"").trim(),tel:tel(e)});}});
+  return out.size?[...out.values()]:obraDtoFam(M.obra[oid]||(cod?{codigo:cod}:null));}
 /* quem está no local de carga ("c") ou de descarga ("d"): a obra reconhecida nesse local (pelo texto ou pelas mesmas coordenadas); num fornecedor, o contacto da ficha dele.
    Devolve {n: nomes, t: contactos}; null = não se aplica (fornecedor sem contacto) e a linha não sai na folha */
 function locEncs(p,q,dia){const J=L=>({n:L.map(x=>x.nome).filter(Boolean).join(" / "),t:L.map(x=>x.tel).filter(Boolean).join(" / ")});if(q==="d"&&["viatura","massas"].includes(p.tipo))return J(pedEncs(p,dia));
   const acha=k=>{const o=locObra(p,k);if(o)return o;const c=coordKey(k==="c"?p.coordCarga:p.coordDescarga),L=c?S.d.obras.filter(x=>x.ativa!==false&&coordKey(obraCoordTxt(x))===c):[];return L.length===1?L[0]:null;};
   const o=acha(q),b=acha(q==="c"?"d":"c"),oid=o?o.id:p.obraId&&b&&b.id!==p.obraId?p.obraId:"";if(oid)return J(encObra(oid,dia));
-  const t=String((q==="c"?p.localCarga:p.localDescarga)||"").trim(),cod=(t.replace(/^obra\s+/i,"").match(/^[^\s\-–—·:,]*\d[^\s\-–—·:,]*/)||[""])[0],L=cod?encObra("",dia,locPal(cod)):[];if(L.length)return J(L);
+  const t=String((q==="c"?p.localCarga:p.localDescarga)||"").trim(),cod=(t.replace(/^obra\s+/i,"").match(/^[^\s\-–—·:,]*\d[^\s\-–—·:,]*/)||[""])[0],L=cod?encObra("",dia,cod):[];if(L.length)return J(L);
   if(q==="c"&&p.tipo==="fornecedor"){const f=M.forn[p.fornecedorId],r=f&&String(f.contacto||"").trim()?J(obraDto({dto:"",contacto:f.contacto})):null;return r&&(r.n||r.t)?{n:r.n||f.nome,t:r.t}:null;}
   return q==="d"&&p.obraId&&!b?J(pedEncs(p,dia)):{n:"",t:""};}
 /* tipo da viatura na folha: sem tipo definido, não aparece nada */
@@ -3433,22 +3442,22 @@ function waViatura(p){const r=p.recurso||{};if(origem(p)==="propria"&&r.viaturaI
   if(origem(p)==="externa")return{mat:r.matricula||"",tipo:M.tr[r.transportadoraId]?.nome||"Transportadora externa",mot:r.motorista||""};
   return{mat:"",tipo:"Viatura por atribuir",mot:""};}
 function waDados(dia){const w=(S.d.programacao||[]).find(x=>x.id===PROG.semKey(dia));const peds=waPedsDia(dia);const porObra=groupBy(peds,p=>p.obraId);
-  const encs=new Map(),cobertas=new Set();
+  const encs=new Map(),cobertas=new Set(),serve=new Map([...porObra.keys()].map(k=>[k,progDaObra(k,dia)]));
   ((w&&w.linhas)||[]).forEach(l=>{if(l.sem||!l.encId)return;const es=((l.dias||{})[dia]||[]).filter(e=>e.tipo==="obra");if(!es.length)return;
     const x=encs.get(l.encId)||{enc:M.enc[l.encId],obras:[]};es.forEach(e=>{const oid=e.obraId||(obraEstado(e.codigo).o||{}).id||null;if(x.obras.some(o=>o.oid===oid&&o.cod===e.codigo))return;
-      x.obras.push({oid,cod:e.codigo,nome:oid&&M.obra[oid]?M.obra[oid].nome:e.nome,peds:oid?(porObra.get(oid)||[]):[]});if(oid)cobertas.add(oid);});encs.set(l.encId,x);});
+      x.obras.push({oid,cod:e.codigo,nome:oid&&M.obra[oid]?M.obra[oid].nome:e.nome,peds:[...porObra].filter(([k])=>serve.get(k)(e)).flatMap(([k,ps])=>{cobertas.add(k);return ps;}).filter(p=>!x.obras.some(o=>o.peds.includes(p)))});if(oid)cobertas.add(oid);});if(x.enc)encs.set(l.encId,x);});
   /* massas/fresagem: o serviço também é do encarregado indicado no pedido, mesmo que a programação o ponha noutra obra (mx = obra acrescentada por isso) */
   peds.forEach(p=>{const m=p.tipo==="massas"&&p.massas;if(!m||!m.encarregado)return;const e=M.enc[m.encarregadoId]||M.enc[PROG.matchEnc(m.encarregado,S.d.encarregados||[]).id];if(!e)return;
-    const x=encs.get(e.id)||{enc:e,obras:[]};encs.set(e.id,x);let o=x.obras.find(o=>o.oid===p.obraId);if(!o){const ob=M.obra[p.obraId];o={oid:p.obraId,cod:ob?ob.codigo:"",nome:ob?ob.nome:"Obra",peds:[],mx:true};x.obras.push(o);}if(!o.peds.includes(p))o.peds.push(p);});
+    const x=encs.get(e.id)||{enc:e,obras:[]};encs.set(e.id,x);let o=x.obras.find(o=>o.peds.includes(p))||x.obras.find(o=>o.oid===p.obraId);if(!o){const ob=M.obra[p.obraId];o={oid:p.obraId,cod:ob?ob.codigo:"",nome:ob?ob.nome:"Obra",peds:[],mx:true};x.obras.push(o);}if(!o.peds.includes(p))o.peds.push(p);});
   const lista=[...encs.entries()].map(([id,x])=>({id,...x,obras:x.obras.sort((a,b)=>(b.peds.length>0)-(a.peds.length>0)),n:x.obras.reduce((s,o)=>s+o.peds.length,0)})).filter(x=>x.enc).sort((a,b)=>(b.n>0)-(a.n>0)||String(a.enc.nome).localeCompare(String(b.enc.nome),"pt"));
   /* obras com viaturas e sem encarregado na folha verde: avisa-se o DTO da ficha da obra (o mesmo DTO com várias obras recebe uma só mensagem) */
-  const semEnc=[],dtos=new Map();porObra.forEach((ps,oid)=>{if(cobertas.has(oid))return;const o=M.obra[oid],d=(obraDto(o)[0]||{}).wa;if(!d||(!d.nome&&!d.tel)){semEnc.push({o,peds:ps});return;}
+  const semEnc=[],dtos=new Map();porObra.forEach((ps,oid)=>{if(cobertas.has(oid))return;const o=M.obra[oid],d=(obraDtoFam(o)[0]||{}).wa;if(!d||(!d.nome&&!d.tel)){semEnc.push({o,peds:ps});return;}
     const k="dto_"+(normNome(d.nome)+"_"+waTel(d.tel)).replace(/[^a-z0-9]+/g,"_");const x=dtos.get(k)||{id:k,dto:true,papel:d.dto?"DTO":"Contacto da obra",enc:{nome:d.nome,telemovel:d.tel},obras:[],n:0};x.obras.push({oid,cod:o.codigo,nome:o.nome,peds:ps});x.n+=ps.length;dtos.set(k,x);});
   const nEnc=lista.filter(x=>x.n).length;lista.splice(nEnc,0,...[...dtos.values()].sort((a,b)=>String(a.enc.nome).localeCompare(String(b.enc.nome),"pt")));
   return{w,lista,semEnc,avisos:(w&&w.avisos&&w.avisos[dia])||{}};}
 function waMsg(x,dia){const nm=String(x.enc.nome||"").replace(/\([^)]*\)/g,"").trim();const DS=["segunda","terça","quarta","quinta","sexta","sábado","domingo"];
-  const ln=p=>{const v=waViatura(p),c=pedCPQ(p),h=itemTxt(p,dia).h;return `• ${h} – ${[v.mat,v.tipo?`(${v.tipo})`:""].filter(Boolean).join(" ")}${v.mot?` – ${v.mot}`:""}${c.prod?` – ${c.prod}${c.qtd?" · "+c.qtd:""}`:""}`;};
-  const blocos=x.obras.map(o=>`*${o.nome}${o.cod?` (#${o.cod})`:""}*\n${o.peds.length?o.peds.map(ln).join("\n"):"• Sem serviços associados."}`);
+  const ln=(p,o)=>{const v=waViatura(p),c=pedCPQ(p),h=itemTxt(p,dia).h;return `• ${h} – ${[v.mat,v.tipo?`(${v.tipo})`:""].filter(Boolean).join(" ")}${v.mot?` – ${v.mot}`:""}${c.prod?` – ${c.prod}${c.qtd?" · "+c.qtd:""}`:""}${o.oid!==p.obraId?` – ${locTxt(p,"d")||obraName(p.obraId)}`:""}`;};
+  const blocos=x.obras.map(o=>`*${o.nome}${o.cod?` (#${o.cod})`:""}*\n${o.peds.length?o.peds.map(p=>ln(p,o)).join("\n"):"• Sem serviços associados."}`);
   return `Olá${nm?" "+nm:""},\nViaturas previstas para ${DS[dow(dia)]}, ${dia.slice(8)}/${dia.slice(5,7)}:\n\n${blocos.join("\n\n")}\n\nLogística CPSA`;}
 const waTel=t=>{const d=String(t||"").replace(/\D/g,"").replace(/^00/,"");return d.length===9?"351"+d:d;};
 /* ---------- motoristas: resumo da folha de serviço do dia ----------
@@ -3497,11 +3506,11 @@ function gerDest(g){const L=(CFG().encGerais||{})[g]||GER_DEF[g];return L.filter
 const encLimpo=n=>String(n||"").replace(/\([^)]*\)/g,"").replace(/\s+/g," ").trim();
 const encEhMassas=e=>{const L=Object.values(MASSAS_ENC).flat().map((n,i)=>({id:i,nome:n}));return [e.nome,...(e.aliases||[])].some(n=>PROG.matchEnc(n,L).id!=null);};
 function gerDados(dia){const D=waDados(dia),R={obras:{B:new Map()},massas:{B:new Map()}},porObra=new Map();
-  D.lista.filter(x=>!x.dto).forEach(x=>x.obras.forEach(o=>{if(o.oid&&!o.mx){if(!porObra.has(o.oid))porObra.set(o.oid,[]);porObra.get(o.oid).push(x.enc);}}));
+  D.lista.filter(x=>!x.dto).forEach(x=>x.obras.forEach(o=>{if(!o.mx)o.peds.forEach(p=>{if(!porObra.has(p.id))porObra.set(p.id,[]);porObra.get(p.id).push(x.enc);});}));
   const add=(g,nome,p,ord)=>{const B=R[g].B;if(!B.has(nome))B.set(nome,{nome,ord:ord||0,obras:new Map()});const O=B.get(nome).obras,k=p.obraId||"l|"+locTxt(p,"d");if(!O.has(k))O.set(k,[]);O.get(k).push(p);};
   S.d.pedidos.filter(p=>["Agendado","Em execução"].includes(p.estado)&&(p.obraId||p.tipo==="massas")&&diasDoPedido(p).includes(dia)).sort((a,b)=>String(a.previstoInicio).localeCompare(String(b.previstoInicio))).forEach(p=>{
     const m=p.tipo==="massas"&&p.massas;if(m&&m.encarregado){const e=M.enc[m.encarregadoId]||M.enc[PROG.matchEnc(m.encarregado,S.d.encarregados||[]).id]||{nome:m.encarregado};return add(encEhMassas({nome:m.encarregado})||encEhMassas(e)?"massas":"obras",encLimpo(m.encarregado),p);}
-    const es=porObra.get(p.obraId)||[];if(!es.length)return add(p.tipo==="massas"?"massas":"obras",(d=>d?`${d} (DTO, sem encarregado)`:"Sem encarregado")(p.tipo==="massas"?"":((obraDto(M.obra[p.obraId])[0]||{}).wa||{}).nome),p,1);
+    const es=porObra.get(p.id)||[];if(!es.length)return add(p.tipo==="massas"?"massas":"obras",(d=>d?`${d} (DTO, sem encarregado)`:"Sem encarregado")(p.tipo==="massas"?"":((obraDtoFam(M.obra[p.obraId])[0]||{}).wa||{}).nome),p,1);
     GER.forEach(([g])=>{const L=es.filter(e=>encEhMassas(e)===(g==="massas"));if(L.length)add(g,L.map(e=>encLimpo(e.nome)).join(" / "),p);});});
   return{w:D.w,...R};}
 function gerMsg(g,G,dia){const DS=["segunda","terça","quarta","quinta","sexta","sábado","domingo"],B=[...G.B.values()].sort((a,b)=>a.ord-b.ord||a.nome.localeCompare(b.nome,"pt")),ps=new Set(),mats=new Set();
