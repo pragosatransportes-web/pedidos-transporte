@@ -2989,6 +2989,9 @@ function poolReboques(){const out=new Map();
   S.d.viaturas.filter(v=>v.unidade==="reboque"&&v.ativo!==false).forEach(v=>{const k=plateKey(v.matricula);if(!k)return;const x=out.get(k);if(x){x.doc=v;return;}out.set(k,{k,b:{matricula:v.matricula,tipo:v.tipoTxt||"",equipamentoId:v.equipamentoId||null,nEquip:v.nEquip||""},doc:v,trator:null,empresa:v.empresa||""});});
   return out;}
 const rebEq=x=>x.b.equipamentoId||(x.doc&&x.doc.equipamentoId)||eqDeTipo(x.b.tipo)||null;
+/* área de negócio que o reboque dá ao trator: cisterna e porta-silos = Cisternas; os outros, a área guardada no reboque, a do trator onde está, ou a da empresa */
+function rebArea(x){if(!x)return "";const e=rebEq(x),t=normNome(e?`${e} ${eqName(e)}`:x.b.tipo||"");if(/cistern|silo/.test(t))return "CIS";const g=x.b.area||(x.doc&&x.doc.area);if(servNome(g))return g;
+  if(x.trator&&(x.trator.reboques||[]).length===1&&vArea(x.trator))return vArea(x.trator);const emp=x.trator?vEmpresa(x.trator):x.empresa;return emp==="CPSA"?"CPSA":emp==="PTSA"&&/semi ?-?reboque|bascul|caixote/.test(t)?"IND":"";}
 const rebTxt=x=>{const e=rebEq(x);return e&&M.eq[e]?eqName(e):(x.b.tipo||"sem tipo");};
 function motoristasLista(){const L=new Map();(S.d.motoristas||[]).filter(m=>m.ativo!==false&&m.nome).forEach(m=>L.set(normNome(m.nome),{nome:m.nome,empresa:m.empresa||"",id:m.id,doc:m}));
   viaturasAll().forEach(v=>{const n=v.virtual?v.pm.mot:v.motorista;if(n&&!L.has(normNome(n)))L.set(normNome(n),{nome:n,empresa:vEmpresa(v),fora:true});});return [...L.values()].sort((a,b)=>a.nome.localeCompare(b.nome,"pt"));}
@@ -3149,7 +3152,28 @@ function distMot(D,ed){const emp=D.emp;const q=normNome(D.q||"");const L=(S.d.mo
    <div class="def">A lista alimenta a escolha de motorista nos Conjuntos e no agendamento. O motorista de cada viatura muda-se em Conjuntos.</div>`;}
 /* escrita: recalcula o tipo de viatura do trator pelos reboques atrelados */
 function tratorPatch(t,reb){const pool=poolReboques();const eqsR=[...new Set(reb.map(b=>b.equipamentoId||pool.get(plateKey(b.matricula))?.doc?.equipamentoId||eqDeTipo(b.tipo)).filter(e=>e&&M.eq[e]))];
-  const p={reboques:reb,unidade:reb.length?"conjunto":"trator",alteradoEm:nowISO(),alteradoPor:S.me.id};if(eqsR.length){p.equipamentos=eqsR;p.equipamentoId=eqsR[0];}p.tipoTxt=reb.map(b=>b.tipo).filter(Boolean).join(" / ")||t.tipoTxt||"";return p;}
+  const p={reboques:reb,unidade:reb.length?"conjunto":"trator",alteradoEm:nowISO(),alteradoPor:S.me.id};if(eqsR.length){p.equipamentos=eqsR;p.equipamentoId=eqsR[0];}p.tipoTxt=reb.map(b=>b.tipo).filter(Boolean).join(" / ")||t.tipoTxt||"";
+  /* mudou o reboque principal: se for de outro tipo ou área, a área do trator passa a ser a do reboque */
+  const k1=reb.length?plateKey(reb[0].matricula):"",k0=(t.reboques||[]).length?plateKey(t.reboques[0].matricula):"";
+  if(k1&&k1!==k0){const a=rebArea(pool.get(k1)||{b:reb[0]}),igual=k0&&p.equipamentoId===vEqs(t)[0]&&a===rebArea(pool.get(k0));if(a&&!igual)p.area=areaAuto({...t,...p})===a?"":a;}
+  return p;}
+/* Trocar o reboque na janela do motorista. fora = reboques que saem (vazio = todos); troca = o outro trator fica com eles, em vez de ficarem livres */
+function rebPlano(v,f){const pool=poolReboques(),x=f.rk?pool.get(f.rk):null,cur=v.reboques||[],sai=cur.filter(b=>(!f.rout||plateKey(b.matricula)===f.rout)&&plateKey(b.matricula)!==f.rk),fica=cur.filter(b=>!sai.includes(b)&&plateKey(b.matricula)!==f.rk);if(!x)return null;
+  const o=x.trator&&x.trator.id!==v.id?x.trator:null,nb=b=>{const y=pool.get(plateKey(b.matricula));return{...b,equipamentoId:y&&rebEq(y)||b.equipamentoId||null,...(y&&rebArea(y)?{area:rebArea(y)}:{})};};
+  const mau=o?sai.filter(b=>linkOk(plateKey(o.matricula),plateKey(b.matricula))===false):[],podeT=!!o&&sai.length>0&&!mau.length,troca=podeT&&f.rtroca!=="nao";
+  const pv=tratorPatch(v,[nb(x.b),...fica]),oR=o?(o.reboques||[]).filter(b=>plateKey(b.matricula)!==f.rk):[],po=o?tratorPatch(o,troca?[...sai.map(nb),...oR]:oR):null;
+  return{x,o,sai,fica,mau,podeT,troca,pv,po,nv:{...v,...pv},no:o?{...o,...po}:null,livres:troca?[]:sai.map(nb)};}
+function ppRebHtml(m,v){if(v.virtual||v.sub||v.unidade==="rigido"||v.unidade==="reboque")return "";const f=m.f,cur=v.reboques||[],ar=areaNome(v)||"área por definir",B=(act,l,cls)=>`<button type="button" class="btn ${cls||""}" data-act="${act}">${l}</button>`;
+  if(!m.reb)return `<div class="row" style="justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><div>Reboque: <b>${esc(vReboques(v)||"sem reboque")}</b><br><small class="muted">${esc(vTag(v))} · ${esc(ar)}</small></div>${can.defs()?`<div class="row">${B("ppReb",cur.length?"Trocar reboque":"Atrelar reboque","pri")}</div>`:""}</div>`;
+  const tk=plateKey(v.matricula),L=[...poolReboques().values()].filter(x=>!(x.trator&&x.trator.id===v.id)),ok=L.filter(x=>linkOk(tk,x.k)!==false).sort((a,b)=>(servNome(rebArea(a))||"~").localeCompare(servNome(rebArea(b))||"~","pt")||rebTxt(a).localeCompare(rebTxt(b),"pt")||a.b.matricula.localeCompare(b.b.matricula,"pt")),no=L.length-ok.length,R=rebPlano(v,f);
+  let h=`<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">${cur.length>1?fld("modal.f.rout","Reboque que sai",{type:"select",opts:[["",`Todos (${cur.map(b=>b.matricula).join(" e ")})`]].concat(cur.map(b=>[plateKey(b.matricula),`Só ${b.matricula}`]))}):cur.length?`<p style="margin:0 0 6px">Sai o reboque <b>${esc(cur[0].matricula)}</b>.</p>`:""}
+   ${fld("modal.f.rk","Novo reboque",{type:"select",req:true,opts:[["","Selecione o reboque"]].concat(ok.map(x=>[x.k,`${x.b.matricula} · ${rebTxt(x)} · ${servNome(rebArea(x))||"sem área"} · ${x.trator?`em ${x.trator.matricula}${x.trator.motorista?" ("+x.trator.motorista+")":""}`:"livre"}`])),hint:no?`${no} reboque${no===1?" não aparece porque a ligação não está permitida":"s não aparecem porque a ligação não está permitida"} em Frota própria › Ligações permitidas.`:""})}`;
+  if(R){const a0=areaNome(v)||"por definir",a1=areaNome(R.nv)||"por definir",t0=vTag(v),t1=vTag(R.nv),n=scope().filter(p=>p.recurso&&p.recurso.viaturaId===v.id&&PLAN.includes(p.estado)&&fimPrevisto(p)>Date.now()).length;
+    if(R.podeT)h+=`<div class="seg" role="group" aria-label="Reboque que sai" style="margin:8px 0"><button type="button" class="${R.troca?"on":""}" data-act="ppRebT" data-a="" aria-pressed="${R.troca}">Trocam entre si</button><button type="button" class="${R.troca?"":"on"}" data-act="ppRebT" data-a="nao" aria-pressed="${!R.troca}">${esc(R.o.matricula)} fica sem ele</button></div>`;
+    h+=`<div class="note" style="margin-top:8px"><b>${esc(v.matricula)}</b> fica com ${esc(vReboques(R.nv))}. Área: <b>${a0===a1?esc(a1):`${esc(a0)} → ${esc(a1)}`}</b>. Tipo: <b>${t0===t1?esc(t1):`${esc(t0)} → ${esc(t1)}`}</b>.${R.o?`<br><b>${esc(R.o.matricula)}</b> ${(R.no.reboques||[]).length?`fica com ${esc(vReboques(R.no))}. Área: <b>${esc(areaNome(R.no)||"por definir")}</b>.`:"fica sem reboque."}`:""}${R.livres.length?`<br>${esc(R.livres.map(b=>b.matricula).join(" e "))} fica${R.livres.length>1?"m livres":" livre"}.`:""}</div>`;
+    if(R.mau.length)h+=`<div class="note warn">Não podem trocar entre si: ${esc(R.o.matricula)} não tem ligação permitida com ${esc(R.mau.map(b=>b.matricula).join(" e "))}.</div>`;
+    if(n&&(t0!==t1||a0!==a1))h+=`<div class="note warn">${esc(v.matricula)} já tem ${n} serviço${n===1?"":"s"} agendado${n===1?"":"s"}. Confirme se ${n===1?"pode ser feito":"podem ser feitos"} com o novo reboque.</div>`;}
+  return h+`<div class="row" style="margin-top:8px">${B("ppCancel","Cancelar","")}${B("ppRebOk","Confirmar reboque","pri")}</div></div>`;}
 async function distSetReboque(tid,slot,rk){const t=M.via[tid];if(!t)return;const pool=poolReboques();const cur=(t.reboques||[]).map(b=>({...b}));const old=cur[slot];
   if(rk&&linkOk(plateKey(t.matricula),rk)===false){toast("Essa ligação não está permitida na tabela de ligações.","bad");return render();}
   const x=rk?pool.get(rk):null;const ops=[];
@@ -3710,7 +3734,7 @@ function modalHtml(){const m=S.modal;const P=m.id?M.ped[m.id]:null;
     const optM=[["","— Sem motorista —"]].concat(motoristasLista().map(x=>{const em=motoristaEm(x.nome,v.id);const a=motAus(x.nome,S.f.ag.data);return [x.nome,`${x.nome}${x.empresa?" · "+x.empresa:""}${em.length?" · está em "+em.map(e=>e.matricula||e.ident).join(", "):""}${a?" · "+ausLab(a.tipo):""}`];}));
     return wrap(`<h2>Motorista · ${esc(v.matricula||v.ident)}${v.virtual?" · "+esc(v.pm.id):""}</h2>`,`<p class="muted" style="margin:0">${esc(vTag(v))}${vReboques(v)?" · "+esc(vReboques(v)):""} · motorista atual: <b>${esc(cur||"sem motorista")}</b></p>
      <section class="form-sec"><header><span class="k">1</span><h3>Afetação à viatura</h3></header><div style="display:block">
-      ${v.virtual?`<p class="muted">O motorista deste conjunto porta-máquinas muda-se no Auxílio ao planeamento de máquinas. Aqui pode marcar as Férias/BM dele.</p>`:ppTrocaHtml(m,v,cur)}</div></section>
+      ${v.virtual?`<p class="muted">O motorista deste conjunto porta-máquinas muda-se no Auxílio ao planeamento de máquinas. Aqui pode marcar as Férias/BM dele.</p>`:(m.reb?`<div>Motorista: <b>${esc(cur||"sem motorista")}</b></div>`:ppTrocaHtml(m,v,cur))+(m.troca||m.outro?"":ppRebHtml(m,v))}</div></section>
      <section class="form-sec"><header><span class="k">2</span><h3>Férias / BM${nm?" · "+esc(nm):""}</h3></header><div style="display:block">
       ${!nm?`<p class="muted">Escolha primeiro o motorista.</p>`:`${aus.length?`<div class="tw"><table class="aus-t"><thead><tr><th>Tipo</th><th>De</th><th>Até</th><th>Obs.</th><th></th></tr></thead><tbody>${aus.map(a=>`<tr class="${(a.fim||a.ini)<hoje?"muted":""}${m.aed&&m.aed["a"+a.id]?" mud":""}"><td>${chip(ausLab(a.tipo),a.tipo==="ferias"?"c-info":"c-bad")}</td><td>${ausInp(m,"a",a,"ini")}</td><td>${ausInp(m,"a",a,"fim")}</td><td>${esc(a.obs||"")}</td><td class="r">${ausBts("a",a.id)}<button class="btn sm ghost aus-n" data-act="ppAusDel" data-a="${esc(a.id)}">Remover</button></td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Sem férias ou BM marcadas.</p>`}
       <div class="grid g2" style="margin-top:8px">${fld("modal.f.tipo","Tipo",{type:"select",req:true,opts:AUS_TIPOS})}${fld("modal.f.obs","Observações",{ph:"Opcional"})}${fld("modal.f.ini","De",{type:"date",req:true})}${fld("modal.f.fim","Até",{type:"date",req:true})}</div>
@@ -4582,7 +4606,19 @@ const A={
   ppMot(vid){const v=viaturasAll().find(x=>x.id===vid);if(!v||!can.log())return;const d=S.f.ag.data||todayKey();S.modal={t:"ppMot",vid,f:{mot:vMot(v),tipo:"ferias",ini:d,fim:d,obs:"",oIni:d,oFim:"",oObs:""}};render();},
   ppTroca(){const m=S.modal;if(!m||m.t!=="ppMot")return;const d=S.f.ag.data||todayKey();m.troca=true;m.outro=false;m.err="";Object.assign(m.f,{dest:"",res:"",ytipo:"ferias",yini:d,yfim:d,yobs:"",yvia:""});render();},
   ppOutro(){const m=S.modal;if(!m||m.t!=="ppMot")return;m.outro=true;m.troca=false;m.err="";render();},
-  ppCancel(){const m=S.modal;if(!m||m.t!=="ppMot")return;const v=viaturasAll().find(x=>x.id===m.vid);m.troca=false;m.outro=false;m.err="";m.f.mot=vMot(v);render();},
+  ppCancel(){const m=S.modal;if(!m||m.t!=="ppMot")return;const v=viaturasAll().find(x=>x.id===m.vid);m.troca=false;m.outro=false;m.reb=false;m.err="";m.f.mot=vMot(v);render();},
+  ppReb(){const m=S.modal;if(!m||m.t!=="ppMot"||!can.defs())return;m.reb=true;m.troca=false;m.outro=false;m.err="";Object.assign(m.f,{rk:"",rout:"",rtroca:""});render();},
+  ppRebT(x){const m=S.modal;if(!m||m.t!=="ppMot")return;m.f.rtroca=x||"";render();},
+  async ppRebOk(){const m=S.modal;if(!m||m.t!=="ppMot"||m.busy||!can.defs())return;m.err="";const v=M.via[m.vid];if(!v)return;const R=rebPlano(v,m.f);if(!R){m.err="Selecione o novo reboque.";return faltaRender();}
+    if(linkOk(plateKey(v.matricula),R.x.k)===false){m.err="Essa ligação não está permitida na tabela de ligações.";return render();}
+    m.busy=true;const pool=poolReboques();
+    try{/* primeiro a ficha do reboque que sai, para nunca se perder */
+      for(const b of R.livres){const y=pool.get(plateKey(b.matricula)),a=b.area?{area:b.area}:{};if(y&&y.doc)await W(()=>db.doc("viaturas/"+y.doc.id).update({trator:null,ativo:true,...a}));else await W(()=>db.doc("viaturas/v-"+plateKey(b.matricula)).set({...frRebDoc(b,v.empresa),...a}));}
+      await W(()=>db.doc("viaturas/"+v.id).update(R.pv));if(R.o)await W(()=>db.doc("viaturas/"+R.o.id).update(R.po));
+      if(R.x.doc)await W(()=>db.doc("viaturas/"+R.x.doc.id).update({trator:v.id}));
+      if(R.troca)for(const b of R.sai){const y=pool.get(plateKey(b.matricula));if(y&&y.doc)await W(()=>db.doc("viaturas/"+y.doc.id).update({trator:R.o.id}));}
+      Object.assign(v,R.pv);if(R.o)Object.assign(R.o,R.po);m.reb=false;const a1=areaNome(v);toast(`${v.matricula} com ${vReboques(v)}${a1?" · "+a1:""}.${R.troca?` ${R.o.matricula} ficou com ${vReboques(R.o)}.`:""}`);}
+    catch(e){console.error(e);m.err=errMsg(e);}finally{m.busy=false;render();}},
   ppRes(r){const m=S.modal;if(!m||m.t!=="ppMot")return;m.f.res=r;m.err="";if(r==="troca"&&!m.f.yvia)m.f.yvia=m.vid;render();},
   async ppTrocaOk(){const m=S.modal;if(!m||m.t!=="ppMot")return;const f=m.f;m.err="";const VA=id=>viaturasAll().find(x=>x.id===id);const V=VA(m.vid),T=VA(f.dest),X=vMot(V);
     if(!X){m.err="Esta viatura não tem motorista para trocar.";return render();}
