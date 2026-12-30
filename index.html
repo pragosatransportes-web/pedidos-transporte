@@ -616,7 +616,7 @@ td.selc input,th.selc input{width:16px;height:16px;cursor:pointer}
 <script src="vendor/supabase.js"></script>
 <script src="supa.js?v=20261127b"></script>
 <script src="programacao.js"></script>
-<script src="importar.js"></script>
+<script src="importar.js?v=2"></script>
 <script>
 "use strict";
 try{if(localStorage.getItem("cpsa_side")==="off")window.__sideOff=true;window.__planoVista=localStorage.getItem("cpsa_plano")||"";}catch(e){}
@@ -4741,7 +4741,7 @@ async function syncConvites(){if(!db||!S.me.id||!COLS.every(c=>S.loaded[c]))retu
    importacoes/{chave}: {linhas[],materiais[],data,hora,tipo,obraNum,obra,origem,destino,classif,grupo,ref,...,
      estado:"aberto"|"tratado"|"descartado",importadoEm,importadoPor,ficheiro,pedidos:[{id,numero}],motivo}
    Leitura e classificação em importar.js (window.IPD). Agregados → Fornecedor; Resíduos → Recolha. */
-const IPD_LISTAS=[["pronto","Pré-preenchidos","Só falta validar e submeter."],["pendente","Informação pendente","Falta informação no e-mail: complete no formulário ou peça-a à obra."],["repetido","Possíveis repetidos","Já existe um pedido ou uma linha importada antes para o mesmo dia, obra, tipo e material. Confirme antes de criar: abra o existente, marque como repetido ou indique que não é."],["alteracao","Alterações","Retificações e acréscimos a pedidos já feitos (indicados no e-mail ou detetados pela app: mesmo dia, obra, tipo e material, mas outra hora, quantidade ou local). Abra o pedido existente e corrija-o, ou crie como novo."],["tratado","Tratados","Já validados ou descartados."]];
+const IPD_LISTAS=[["pronto","Pré-preenchidos","Só falta validar e submeter."],["pendente","Informação pendente","Falta informação no e-mail: complete no formulário ou peça-a à obra."],["repetido","Possíveis repetidos","Parece o mesmo transporte de um pedido ou de outra linha importada, mesmo que venha de outro e-mail ou escrito de outra forma. Confirme antes de criar: abra o existente, marque como repetido ou indique que não é."],["alteracao","Alterações","Retificações e acréscimos a pedidos já feitos (indicados no e-mail ou detetados pela app: mesmo dia, obra, tipo e material, mas outra hora, quantidade ou local). Abra o pedido existente e corrija-o, ou crie como novo."],["tratado","Tratados","Já validados ou descartados."]];
 function ipdObra(it){const os=S.d.obras.filter(o=>o.ativa!==false);const num=c=>(String(c||"").match(/\d{3,5}/)||[])[0]||"";
   if(it.obraNum){const o=os.find(o=>num(o.codigo)===it.obraNum);if(o)return o;}
   return ipdLocObra(it.obra);}
@@ -4754,11 +4754,8 @@ const ipdCtx={obra:ipdObra,cliente:ipdCliente};
 const ipdQtd=m=>m.qtdTxt?`${m.qtdTxt}${m.un?" "+m.un:""}`:"";
 /* ===== barreira contra repetidos =====
    1) a mesma linha exata nunca entra duas vezes (chave da linha);
-   2) linha "parecida" (mesmo dia + obra + tipo + materiais) já importada num ficheiro anterior;
+   2) o mesmo transporte escrito de outra forma, no mesmo ficheiro ou num anterior (IPD.semelhante);
    3) já existe um pedido na app (criado à mão ou importado) para a mesma obra, dia e tipo. */
-const ipdObraK=it=>(String(it.obraNum||"").match(/\d{3,5}/)||[])[0]||normNome(it.obra);
-const ipdMatN=it=>[...new Set((it.materiais||[]).map(m=>normNome(m.material)).filter(Boolean))].sort().join("+");
-const ipdSoft=it=>[it.data||"",ipdObraK(it),it.tipo||normNome(it.tipoTxt),ipdMatN(it)].join("|");
 /* comparação genérica pedido-a-pedido: mesma obra + dia + tipo e material em comum.
    Tudo igual → "repetido"; muda a hora, a quantidade, a origem ou o destino → "correcao" (com as diferenças). */
 const _pal=t=>normNome(t).split(/[^a-z0-9]+/).filter(w=>w.length>2&&!/^(de|da|do|das|dos|para|com|em|obra|material|materiais)$/.test(w));
@@ -4800,34 +4797,46 @@ function pedSemelhantes(q,excluir){if(q.mv&&q.mv.length)return maqSemelhantes(q.
   return scope().filter(p=>!ex.has(p.id)&&p.obraId===q.obraId&&p.tipo===q.tipo&&!["Cancelado","Rejeitado","Anulado"].includes(p.estado)&&[p.pretendidaEm,p.periodoInicio].filter(Boolean).some(d=>dayKey(d)===q.data)).map(p=>cmpPed(q,p)).filter(Boolean).sort((a,b)=>(a.nivel==="repetido"?0:1)-(b.nivel==="repetido"?0:1));}
 const qDeImp=x=>{const o=ipdObra(x);const ms=x.materiais||[];const nm=x.tipo==="maquina"?[...new Set(ms.flatMap(m=>String(m.material||"").match(/\b\d{4,6}\b/g)||[]))].filter(n=>maqBy(n)):[];
   const lo=t=>{const c=t&&locCriado(t);return{t:c&&c.t||t||"",c:c&&c.c||""};},lc=nm.length?lo(x.origem):null,ld=nm.length?lo(x.destino):null;return {mv:nm.length?[{nums:nm,localCarga:lc.t,coordCarga:lc.c,localDescarga:ld.t,coordDescarga:ld.c,dia:x.data||""}]:null,obraId:o&&o.id,data:x.data,tipo:x.tipo,hora:x.hora||"",mats:ms.map(m=>m.material||""),qtds:ms.flatMap(m=>_num(m.qtdTxt)),qtdTxt:ms.map(ipdQtd).filter(Boolean).join(", "),orig:x.origem||"",dest:x.destino||""};};
-function ipdRepImp(x){const k=ipdSoft(x),t0=x.importadoEm||"9999";return (S.d.importacoes||[]).filter(y=>y.id!==x.id&&(y.importadoEm||"")<t0&&ipdSoft(y)===k).map(y=>{const dif=[];if(x.hora&&y.hora&&x.hora!==y.hora)dif.push(`hora ${y.hora} → ${x.hora}`);
-  const qa=(y.materiais||[]).map(ipdQtd).join(", "),qb=(x.materiais||[]).map(ipdQtd).join(", ");if(qa!==qb)dif.push(`quantidade ${qa||"—"} → ${qb||"—"}`);
-  if(difLocal(x.origem,y.origem))dif.push(`origem: ${y.origem} → ${x.origem}`);if(difLocal(x.destino,y.destino))dif.push(`destino: ${y.destino} → ${x.destino}`);return {y,nivel:dif.length?"correcao":"repetido",dif};});}
+/* compara com as linhas já importadas e, dentro do mesmo ficheiro, com as que vêm antes */
+function ipdRepImp(x){const t0=x.importadoEm||"9999";const L=(x._lote||S.d.importacoes||[]).filter(y=>{if(y.id===x.id)return false;const t=y.importadoEm||"";if(t<t0)return true;
+    return t===t0&&y.estado!=="descartado"&&((y.linha||0)-(x.linha||0)||String(y.id).localeCompare(String(x.id)))<0;});
+  const R=L.map(y=>{const s=IPD.semelhante(x,y,difLocal,fmtD);return s?{y,...s}:null;}).filter(Boolean);
+  /* havendo linhas do mesmo dia, as de outros dias só confundem */
+  const ig=R.filter(r=>(r.y.data||"")===(x.data||""));return (ig.length?ig:R).sort((a,b)=>(a.nivel==="repetido"?0:1)-(b.nivel==="repetido"?0:1)).slice(0,3);}
 function qDeForm(F){const t=F.tipo;const d=t==="viatura"?(F.periodoInicio||""):(F.pretendidaEm||F.periodoInicio||"");
   const mats=t==="maquina"?(F.maquinas||[]).map(String):t==="massas"?[F.mOp||"massas"]:[F.cDesc,...(F.mExtra||[]).map(L=>L.cDesc)].filter(Boolean);
   const qt=t==="massas"?String(F.mTon||""):"";
   const mv=t!=="maquina"||!(F.maquinas||[]).length?null:F.maqModo==="por"&&!F.id?F.maquinas.map(n=>{const l=(F.maqLoc||{})[n]||{};return{nums:[String(n)],localCarga:l.o||F.localCarga||"",coordCarga:l.oc||"",localDescarga:l.d||F.localDescarga||"",coordDescarga:l.dc||"",dia:String(d).slice(0,10)};}):[{nums:F.maquinas.map(String),localCarga:F.localCarga||"",coordCarga:F.coordCarga||"",localDescarga:F.localDescarga||"",coordDescarga:F.coordDescarga||"",dia:String(d).slice(0,10)}];
   return {mv,obraId:t==="cisterna"?null:F.obraId,data:String(d).slice(0,10),tipo:t,hora:F.pretendidaSemHora?"":String(d).slice(11,16),eq:F.equipamentoId||"",mats,qtds:_num(qt),qtdTxt:qt?qt+" t":"",orig:F.localCarga||"",dest:F.localDescarga||""};}
-function ipdRepPed(x){if(!x.tipo||!x.data)return[];
+function ipdRepPed(x){if(!x.tipo)return[];
   const lote=new Set((x.pedidos||[]).map(q=>q.id));if(x.tipo!=="maquina")(S.d.importacoes||[]).forEach(y=>{if(y.importadoEm&&y.importadoEm===x.importadoEm)(y.pedidos||[]).forEach(q=>lote.add(q.id));});
-  return pedSemelhantes(qDeImp(x),lote);}
+  const a=pedSemelhantes(qDeImp(x),lote),tem=new Set(a.map(z=>z.p.id));
+  /* o mesmo pedido registado com outro tipo, noutro dia ou sem dia: compara obra, material, RO e nº do equipamento */
+  const o=ipdObra(x),K=["armazem","fornecedor","recolha","maquina"];if(!K.includes(x.tipo))return a;
+  const b=S.d.pedidos.filter(p=>K.includes(p.tipo)&&!p.arquivado&&!lote.has(p.id)&&!tem.has(p.id)&&!["Cancelado","Rejeitado","Anulado","Rascunho"].includes(p.estado)&&(!o||!p.obraId||p.obraId===o.id)).map(p=>{
+    const ms=p.tipo==="maquina"?(p.maquinas||[]).map(m=>({material:maqDesc(m)+(m.num?` [${m.num}]`:"")})):(p.linhas&&p.linhas.length?p.linhas:[p.carga||{}]).map(l=>({material:l.descricao||""}));
+    const y={tipo:p.tipo,data:maqDia(p),hora:"",obraNum:x.obraNum,obra:x.obra,origem:p.localCarga||"",destino:p.localDescarga||"",ref:"",materiais:ms.concat([{material:"",obs:[p.instrucoes,p.restricoes,p.obs].filter(Boolean).join(" ; ")}])};
+    const s=IPD.semelhante(o&&p.obraId===o.id?x:{...x,obraNum:"",obra:""},o&&p.obraId===o.id?y:{...y,obraNum:"",obra:""},difLocal,fmtD);return s?{p,...s}:null;}).filter(Boolean);
+  const ig=b.filter(z=>maqDia(z.p)===(x.data||""));return a.concat((ig.length||a.length?ig:b).slice(0,3));}
 /* → null | {nivel:"repetido"|"correcao", ped:[{p,nivel,dif}], imp:[{y,nivel,dif}]} */
 function ipdRep(x){if(x.naoRep)return null;const imp=ipdRepImp(x),ped=ipdRepPed(x);if(!imp.length&&!ped.length)return null;
   const rep=[...imp,...ped].some(r=>r.nivel==="repetido");return {nivel:rep?"repetido":"correcao",imp,ped};}
-const difHtml=d=>d.length?` <small>(${esc(d.join(" · "))})</small>`:"";
-function ipdRepHtml(r){if(!r)return "";return `<div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap"><span class="chip ${r.nivel==="repetido"?"c-warn":"c-info"}">${r.nivel==="repetido"?"Possível repetido":"Possível correção"}</span>${r.ped.map(({p,nivel,dif})=>`<button type="button" class="btn sm" data-act="ped" data-a="${esc(p.id)}" title="Abrir o pedido que já existe">${nivel==="repetido"?"Igual a":"Corrige"} ${esc(p.numero||"pedido")} · ${esc(p.estado||"")}${difHtml(dif)}</button>`).join("")}${r.imp.map(({y,nivel,dif})=>`<span class="chip c-idle" title="${esc(y.ficheiro||"")}">${nivel==="repetido"?"Igual a":"Corrige"} linha importada em ${esc(fmtD(String(y.importadoEm||"").slice(0,10)))} · ${esc(y.estado==="aberto"?"por tratar":y.estado)}${(y.pedidos||[]).length?" → "+esc(y.pedidos.map(q=>q.numero).join(", ")):""}${difHtml(dif)}</span>`).join("")}</div>`;}
+const difHtml=(d,q)=>(q||d.length)?` <small>(${esc([q,...d].filter(Boolean).join(" · "))})</small>`:"";
+function ipdRepHtml(r){if(!r)return "";return `<div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap"><span class="chip ${r.nivel==="repetido"?"c-warn":"c-info"}">${r.nivel==="repetido"?"Possível repetido":"Possível correção"}</span>${r.ped.map(({p,nivel,dif,porque})=>`<button type="button" class="btn sm" data-act="ped" data-a="${esc(p.id)}" title="Abrir o pedido que já existe">${nivel==="repetido"?"Igual a":"Corrige"} ${esc(p.numero||"pedido")} · ${esc(p.estado||"")}${difHtml(dif,porque)}</button>`).join("")}${r.imp.map(({y,nivel,dif,porque})=>`<span class="chip c-idle" title="${esc(y.ficheiro||"")}">${nivel==="repetido"?"Igual a":"Corrige"} ${y.data?`linha de ${esc(fmtD(y.data))}`:"linha sem dia"}, importada em ${esc(fmtD(String(y.importadoEm||"").slice(0,10)))} · ${esc(y.estado==="aberto"?"por tratar":y.estado)}${(y.pedidos||[]).length?" → "+esc(y.pedidos.map(q=>q.numero).join(", ")):""}${difHtml(dif,porque)}</span>`).join("")}</div>`;}
 function ipdCandidatos(it,max){const o=ipdObra(it);if(!o||!it.data)return[];
   return scope().filter(p=>p.obraId===o.id&&p.estado!=="Cancelado"&&p.estado!=="Rejeitado"&&[p.pretendidaEm,p.periodoInicio].filter(Boolean).some(d=>dayKey(d)===it.data)).slice(0,max||6);}
 
 async function ipdImportar(rows,fonte){const its=IPD.importar(rows);
   if(!its||!its.length){toast("Não encontrei a tabela. A primeira linha tem de ter as colunas Data, Tipo, Origem, Destino, Material/Equipamento…","bad");return;}
   const ex=new Set((S.d.importacoes||[]).map(x=>x.id));const tt=nowISO();
-  const novosIts=its.filter(it=>!ex.has(it.chave)),rep=its.length-novosIts.length;let novos=0;
+  /* a mesma linha do mesmo e-mail pode vir com a data e o remetente escritos noutro formato */
+  const jaM={};(S.d.importacoes||[]).forEach(x=>{const k=IPD.chaveMail(x);if(k)jaM[k]=(jaM[k]||0)+1;});
+  const novosIts=its.filter(it=>{const k=IPD.chaveMail(it);if(ex.has(it.chave)){if(k&&jaM[k])jaM[k]--;return false;}if(k&&jaM[k]>0){jaM[k]--;return false;}return true;}),rep=its.length-novosIts.length;let novos=0;
   if(novosIts.length)toast(`A importar ${novosIts.length} pedido(s)…`);
   for(let i=0;i<novosIts.length;i+=15){const lote=novosIts.slice(i,i+15);
     try{await Promise.all(lote.map(it=>{const d={...it,estado:"aberto",importadoEm:tt,importadoPor:S.me.id,ficheiro:fonte||""};delete d.chave;return db.doc("importacoes/"+it.chave).set(d);}));novos+=lote.length;}
     catch(e){console.error(e);toast(`Importação interrompida (${novos} gravado(s)): ${errMsg(e)}`,"bad");S.ipdBusy=false;render();return;}}
-  const rr=novosIts.map(it=>ipdRep({...it,id:it.chave,importadoEm:tt})).filter(Boolean);const nRep=rr.filter(r=>r.nivel==="repetido").length,nCor=rr.length-nRep;
+  const LT=novosIts.map(it=>({...it,id:it.chave,importadoEm:tt,estado:"aberto"}));const rr=LT.map(it=>ipdRep({...it,_lote:[...(S.d.importacoes||[]).filter(y=>y.importadoEm!==tt),...LT]})).filter(Boolean);const nRep=rr.filter(r=>r.nivel==="repetido").length,nCor=rr.length-nRep;
   S.modal=null;S.ipdTab=nRep?"repetido":nCor?"alteracao":"pronto";render();
   toast(novos?`${novos} pedido(s) importado(s) de ${its.reduce((s,i)=>s+i.linhas.length,0)} linha(s)${rep?` · ${rep} ignorado(s) por serem iguais a linhas já importadas`:""}${nRep?` · ${nRep} possível(eis) repetido(s)`:""}${nCor?` · ${nCor} possível(eis) correção(ões) a pedidos anteriores`:""}.`:`Nada de novo: os ${rep} pedido(s) já tinham sido importados.`);}
 async function ipdFicheiro(file){if(S.ipdBusy)return;S.ipdBusy=true;toast(`A ler ${file.name}…`);
