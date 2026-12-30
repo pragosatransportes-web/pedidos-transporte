@@ -1775,7 +1775,8 @@ function vNovo(){if(!can.pedido())return denied();if(!S.form)S.form=novoForm();c
    (editaSemSubmeter(ed)?`<div class="row nv-bar"><small class="muted" style="max-width:52ch">O pedido mantém o estado “${esc(ed.estado)}”${ed.recurso&&(ed.recurso.viaturaId||ed.recurso.transportadoraId)?" e o agendamento":""}. As alterações ficam registadas no histórico.</small><button class="btn bad" data-act="anularForm">Cancelar edição</button><button class="btn pri" data-act="guardarPed" data-a="e">Guardar alterações</button></div>`:
    `<div class="row nv-bar"><small class="muted" style="max-width:48ch">O pedido entra na lista de pedidos, por agendar. A Logística faz o pré-planeamento, que é aprovado antes de passar a planeamento final.</small><button class="btn bad" data-act="anularForm">${F.id?"Cancelar edição":"Anular pedido"}</button><button class="btn" data-act="guardarPed" data-a="0">Guardar rascunho</button><button class="btn pri" data-act="guardarPed" data-a="1">Submeter pedido</button></div>`)).replace(/class="form-sec(?=[ "])/g,'class="form-sec cpt');}
 /* ===== Novo pedido: os mesmos 7 quadros, com o mesmo número e no mesmo sítio, em todos os tipos =====
-   1 Identificação (quem) · 2 Viatura (esq.) | 3 Material ou serviço (dir.) · 4 Local de carga (esq.) | 5 Local de descarga (dir.) · 6 Datas (início à esq., fim à dir.) · 7 Observações */
+   1 Identificação (quem) · 2 Viatura (esq.) | 3 Material ou serviço (dir.) · 4 Local de carga (esq.) | 5 Local de descarga (dir.) · 6 Datas (início à esq., fim à dir.) · 7 Observações
+   Exceção: Atribuir viatura não tem o 4; o 5 (Local de trabalho) fica à esquerda, com o mapa à direita */
 const NV_Q={1:"Quem",2:"Com quê",3:"O quê",4:"De onde",5:"Para onde",6:"Quando",7:"Notas"};
 const nvSec=(n,tit,body,cls,extra)=>`<section class="form-sec ${cls||""}" data-nv="${n}"><header><span class="k">${n}</span><h3>${tit}</h3><span class="nv-q">${NV_Q[n]}</span>${extra||""}</header><div>${body}</div></section>`;
 const nvNA=t=>`<p class="full nv-na">${t}</p>`;
@@ -1797,7 +1798,7 @@ function nvDatas(F){const t=F.tipo;let a="",b="";
   return nvSec(6,"Datas e horas",`<div class="nv-dtc">${a}</div><div class="nv-dtc">${b}</div>`,"nv-dat");}
 /* distância e mapa: faixa entre os locais e as datas */
 function nvRota(F){const mq=F.tipo==="maquina",por=mq&&F.maqModo==="por"&&!F.id;if(por)return "";const k=mq?kmEntre(formAn(F).orig,formAn(F).dest):null;
-  return `<section class="form-sec nv-rt"><div>${rotaHtml(F,{semTempos:true})}${mq?fld("form.kmManual","Distância (km)",{type:"number",min:0,rc:true,hint:k!=null?`Estimativa pelos Locais do planeador: ${k} km. Deixe vazio para usar esta.`:"Sem coordenadas para estes locais: indique os km ou registe os locais no planeador."}):""}</div></section>`;}
+  return `<section class="form-sec nv-rt ${F.tipo==="viatura"?"nv-m":""}"><div>${rotaHtml(F,{semTempos:true})}${mq?fld("form.kmManual","Distância (km)",{type:"number",min:0,rc:true,hint:k!=null?`Estimativa pelos Locais do planeador: ${k} km. Deixe vazio para usar esta.`:"Sem coordenadas para estes locais: indique os km ou registe os locais no planeador."}):""}</div></section>`;}
 function nvListas(F){return F.tipo==="maquina"?`<datalist id="dl_locais">${PS.locais.map(l=>`<option value="${esc(l.nome)}">`).join("")}</datalist>`:`<datalist id="dl_hist">${[...new Set(S.d.pedidos.flatMap(p=>[p.localCarga,p.localDescarga]).concat(NOVO_LAY.includes(F.tipo)?[]:S.d.obras.map(o=>o.nome)).map(x=>String(x||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt")).slice(0,800).map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`;}
 function nvForm(F,ed){const t=F.tipo;if(t==="maquina"){if(F.destPend){F.localDescarga="PENDENTE RC";F.coordDescarga="";}else if(F.localDescarga==="PENDENTE RC")F.localDescarga="";}
   if(t==="cisterna"&&cisLoc(F))cisSync(F);
@@ -1888,7 +1889,7 @@ const cisSel=(k,lab,arr,cl)=>fld("form."+k,lab,{type:"select",cls:"nv-obra",req:
 const cisCo=(t,lab)=>`<div class="fld"><span>${lab}</span><div class="num">${esc(t||"sem coordenadas")}</div></div>`;
 const coordFld=q=>q==="c"?fld("form.coordCarga","Coordenadas da carga",{ph:"Opcional · ex.: 39.618, -8.837",rc:true}):fld("form.coordDescarga","Coordenadas da descarga",{ph:"Opcional · ex.: 39.618, -8.837",rc:true});
 function secCargaLoc(F){const t=F.tipo,o=F.obraCarga,tc=()=>tempoFld("form.tCarga","Tempo de carga (min)",F),sec=b=>nvSec(4,"Local de carga",b,"nv-m");if(t==="fornecedor")return secCargaForn(F);
-  if(t==="viatura")return nvSec(4,"Local de carga",nvNA("Não se aplica: a viatura fica a trabalhar na obra."),"nv-m nv-off");
+  if(t==="viatura")return ""; /* a viatura fica a trabalhar na obra: só há Local de trabalho (à esquerda), com o mapa ao lado */
   if(t==="maquina")return F.maqModo==="por"&&!F.id?nvSec(4,"Local de carga",nvNA("Indicado por máquina, no quadro 3."),"nv-m nv-off"):sec(fld("form.localCarga","Local de carga",{cls:"nv-obra",req:true,hint:"Onde está a máquina.",rc:true,sug:true,sugc:"form.coordCarga"})+coordFld("c")+tc());
   if(t==="cisterna"){const cl=cisLoc(F);if(!cl)return sec(fld("form.localCarga","Local de carga",{cls:"nv-obra",hint:"Ex.: Secil Maceira, Carbomin Turquel",list:"dl_hist"})+coordFld("c")+tc());const cs=cl.cargas||[];
     return sec(`${cs.length?cisSel("cisCarga","Local de carga",cs,cl):""}${F.cisCarga==="__outro"?fld("form.localCarga",cs.length?"Nome do local":"Local de carga",{cls:"nv-obra",hint:"Ex.: Secil Maceira, Carbomin Turquel"})+coordFld("c"):cisCo(F.coordCarga,"Coordenadas da carga")}${tc()}`);}
