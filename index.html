@@ -391,7 +391,7 @@ h3{font-size:15px;text-transform:none;letter-spacing:-.005em;font-weight:700}
 .form-sec.compact .tipo{padding:6px 10px;border-radius:9px;gap:0}.form-sec.compact .tipo small,.form-sec.compact .tipo .k{display:none}.form-sec.compact .tipo b{font-size:12.5px}
 .form-sec.compact>div:not(.tipos){padding:6px 14px 10px;gap:8px}.form-sec.compact .fld>small{display:none}
 .loc-c{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-table.ped-l{table-layout:fixed;min-width:1150px}table.ped-l th,table.ped-l td{vertical-align:middle;text-align:left}table.ped-l th{white-space:normal;line-height:1.25}table.ped-l td{overflow:hidden;text-overflow:ellipsis}table.ped-l .loc-c{max-width:100%}table.ped-l .num{white-space:nowrap}table.ped-l td .chip{white-space:nowrap}table.ped-l tr.grp td,table.ped-l tr.sep-d td,table.ped-l td.selc{overflow:visible;white-space:normal}table.ped-l td .chip+.chip{margin-top:3px}table.ped-l tr.grp td{vertical-align:middle}table.ped-l tr.grp td .grp-c{margin-right:4px}table.ped-l tr.grp b.loc-c{display:block}table.ped-l tr.grp td .chip{margin-top:2px}
+table.ped-l{table-layout:fixed;min-width:1180px}table.ped-l th,table.ped-l td{vertical-align:middle;text-align:left}table.ped-l th{white-space:normal;line-height:1.25}table.ped-l td{overflow:hidden;text-overflow:ellipsis}table.ped-l .loc-c{max-width:100%}table.ped-l .num{white-space:normal}table.ped-l td .chip{white-space:nowrap}table.ped-l tr.grp td,table.ped-l tr.sep-d td,table.ped-l td.selc{overflow:visible;white-space:normal}table.ped-l td .chip+.chip{margin-top:3px}table.ped-l tr.grp td{vertical-align:middle}table.ped-l tr.grp td .grp-c{margin-right:4px}table.ped-l tr.grp b.loc-c{display:block}table.ped-l tr.grp td .chip{margin-top:2px}
 .ipd-ban{border:2px solid var(--accent)!important;position:sticky;top:76px;z-index:4;background:var(--panel);box-shadow:0 6px 18px rgba(0,0,0,.18)!important}.ipd-ban>header{padding:6px 14px 0!important}.ipd-ban table{font-size:13px}
 .line{border-radius:10px}
 .note{border-radius:12px;padding:12px 14px}
@@ -530,6 +530,10 @@ td.vcell .occ{margin-top:4px;max-width:170px}
 .p-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.p-chips .chip{cursor:pointer;border:1px solid var(--line);background:var(--panel);color:inherit}.p-fora{margin:8px 0}
 .gq-it small:first-child{display:inline-block;min-width:112px}
 @media(max-width:1180px){.p-ind{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:640px){.p-ind{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.p-ind button{min-height:50px}.top{flex-wrap:wrap;height:auto}.top .search{order:9;flex:1 0 100%;max-width:none}}
+.n-peq{display:block;margin-top:3px;font-size:11.5px;line-height:1.25;color:var(--muted);white-space:normal}.via-n{display:block;margin-top:3px;font-size:12px;font-weight:600}.via-n.ok{color:var(--ok)}.via-n.falta{color:var(--warn)}tr.sub2 .n-peq,tr.sub2 .via-n{display:inline-block;margin:0 0 0 6px}
+table.ped-l th.acc,table.ped-l td.acc{position:sticky;right:0;z-index:1;padding:4px;text-align:center;overflow:visible;background:inherit}:where(table.ped-l tr){background:var(--panel)}table.ped-l th.acc{background:var(--panel)}
+.ac-b{width:36px;height:36px;border:1px solid transparent;border-radius:10px;background:transparent;color:inherit;font-size:20px;line-height:1;cursor:pointer}.ac-b:hover,.ac-b:focus-visible{background:var(--panel);border-color:var(--line)}
+.ctx-p{max-height:calc(100vh - 16px);overflow:auto}.ctx-p button.pri{font-weight:700}
 /* listas com pesquisa */
 .cbx{position:relative;display:block;min-width:0;width:100%}
 .cbx-native{position:absolute!important;opacity:0;pointer-events:none;width:1px!important;height:1px!important;left:0;bottom:0;padding:0!important;border:0!important}
@@ -1772,14 +1776,34 @@ function pedChips(){const f=S.f.ped,o=[],E=fArr(f.eqs),nq=v=>v.startsWith("cat:"
 /* Lista de pedidos: Tipo · Local de carga · Local de descarga · Pedido · Início · Fim · Estado · Prioridade */
 const pedIni=p=>p.tipo==="viatura"||(p.periodoInicio&&p.periodoFim)?p.periodoInicio||p.pretendidaEm:p.pretendidaEm||p.periodoInicio;
 const locCel=(t,full)=>t?`<span class="loc-c loc-2" title="${esc(full&&full!==t?t+" · "+full:t)}">${esc(t)}</span>`:'<span class="muted">—</span>';
-function pedColsLista(){const wl="10%";return [{k:"tipo",l:"Tipo de transporte",w:"158px",v:p=>chipT(p),s:p=>TIPO_SHORT[p.tipo]||""},
+/* nº do pedido em pequeno, por baixo da etiqueta do tipo */
+const nPeq=p=>`<small class="n-peq">${esc(numT(p))}</small>`;
+/* na lista, pré-planeamento e aprovação contam como "Por agendar"; a fase fica por baixo */
+const estL=p=>presC(p)?"Concluído":PED_PLA.includes(p.estado)?"Por agendar":p.estado;
+const PLA_SUB={[EST_PRE]:"em pré-planeamento",[EST_APR]:"em aprovação"};
+const chipEl=p=>!presC(p)&&PLA_SUB[p.estado]?`${chipE("Por agendar")}<small class="n-peq">${PLA_SUB[p.estado]}</small>`:chipEp(p);
+function estGrp(rs){const m=new Map();rs.forEach(x=>{const e=estL(x);m.set(e,(m.get(e)||0)+1);});const pl=rs.filter(x=>estL(x)==="Por agendar"&&PLA_SUB[x.estado]).length;
+  return [...m.entries()].map(([e,n])=>`<span class="chip ${EST_CLS[e]||"c-idle"}">${n} ${esc(e)}</span>`).join(" ")+(pl?`<small class="n-peq">${pl} em planeamento</small>`:"");}
+/* viatura já escolhida (própria ou de transportador) */
+const comVia=p=>{const r=p.recurso||{};return [...PLAN,"Em execução","Concluído"].includes(p.estado)&&!!(r.viaturaId||r.transportadoraId||r.matricula);};
+function viaGrp(rs){const L=rs.filter(p=>!["Cancelado","Rejeitado","Suspenso"].includes(p.estado));if(!L.length)return "";const n=L.filter(comVia).length;
+  return `<small class="via-n ${n===L.length?"ok":"falta"}" title="Pedidos já com viatura atribuída, entre os que precisam de uma">${n} de ${L.length} com viatura</small>`;}
+/* menu "⋯": as mesmas ações do detalhe do pedido, com as mesmas permissões */
+const btAc=p=>`<button type="button" class="ac-b" data-act="pedMenu" data-a="${p.id}" aria-haspopup="menu" aria-label="Ações do pedido ${esc(numT(p))}" title="Ações">⋯</button>`;
+function showPedMenu(x,y,id){hideCtx();const P=M.ped[id];if(!P)return;const d=document.createElement("div");d.className="ctx ctx-p";d.setAttribute("role","menu");
+  d.innerHTML=`<div class="ctx-h"><b>${esc(numT(P))}</b> · ${esc(destTxt(P))}</div><button data-act="ped" data-a="${P.id}">Ver detalhe</button>${pedAcoes(P)}`;
+  const bs=[...d.querySelectorAll("button")];bs.forEach(b=>{b.className=b.classList.contains("bad")?"bad":b.classList.contains("pri")?"pri":"";b.setAttribute("role","menuitem");});bs.filter(b=>b.className==="bad").forEach(b=>d.appendChild(b));
+  document.body.appendChild(d);const r=d.getBoundingClientRect();d.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+"px";d.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+"px";ctxEl=d;bs[0].focus({preventScroll:true});
+  d.addEventListener("click",e=>{if(e.target.closest("button"))setTimeout(hideCtx,0);});
+  d.addEventListener("keydown",e=>{const L=[...d.querySelectorAll("button")],i=L.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();L[(i+(e.key==="ArrowDown"?1:-1)+L.length)%L.length].focus();}else if(e.key==="Tab")hideCtx();});}
+function pedColsLista(){const wl="10%";return [{k:"tipo",l:"Tipo de transporte",w:"142px",v:p=>chipT(p)+nPeq(p),s:p=>TIPO_SHORT[p.tipo]||""},
   {k:"obra",l:"Obra",w:"12%",v:p=>`<span class="loc-c" title="${esc(destTxt(p))}">${esc(destTxt(p))}</span>`,s:p=>destTxt(p)},
   {k:"localCarga",l:"Local de carga",w:wl,v:p=>locCel(p.tipo==="viatura"?"":locTxt(p,"c"),p.localCarga),s:p=>locTxt(p,"c")},
   {k:"localDescarga",l:"Local de descarga",w:wl,v:p=>locCel(locTxt(p,"d")||destTxt(p),p.localDescarga),s:p=>locTxt(p,"d")||destTxt(p)},
   {k:"mat",l:"Pedido (material / máquina / serviço)",v:p=>resumoHtml(p),s:p=>matDesc(p)},
-  {k:"_ini",l:"Início",w:"150px",v:p=>`<span class="num">${fmtPed(pedIni(p),p.tipo==="viatura"?false:p.pretendidaSemHora)}</span>`,s:p=>pedIni(p)||""},
-  {k:"periodoFim",l:"Fim",w:"150px",v:p=>p.periodoFim?`<span class="num">${fmtDT(p.periodoFim)}</span>`:'<span class="muted">—</span>',s:p=>p.periodoFim||""},
-  {k:"estado",l:"Estado",w:"110px",v:p=>chipEp(p)+chipX(p),s:p=>ESTADOS.indexOf(estV(p))},{k:"prioridade",l:"Prioridade",w:"96px",v:p=>chipP(p.prioridade)||'<span class="muted">—</span>',s:p=>PRIO_ORD[p.prioridade]}];}
+  {k:"_ini",l:"Início",w:"104px",v:p=>`<span class="num">${fmtPed(pedIni(p),p.tipo==="viatura"?false:p.pretendidaSemHora)}</span>`,s:p=>pedIni(p)||""},
+  {k:"periodoFim",l:"Fim",w:"104px",v:p=>p.periodoFim?`<span class="num">${fmtDT(p.periodoFim)}</span>`:'<span class="muted">—</span>',s:p=>p.periodoFim||""},
+  {k:"estado",l:"Estado",w:"128px",v:p=>chipEl(p)+chipX(p),s:p=>ESTADOS.indexOf(estV(p))},{k:"prioridade",l:"Prioridade",w:"88px",v:p=>chipP(p.prioridade)||'<span class="muted">—</span>',s:p=>PRIO_ORD[p.prioridade]},{k:"_ac",l:"",nosort:true,cls:"acc",w:"52px",v:p=>btAc(p)}];}
 function pedCols(id){if(id==="ped")return pedColsLista();return [...(id==="ped"?[]:[{k:"numero",l:"Nº",v:p=>pn(p)}]),{k:"tipo",l:"Tipo",v:p=>chipT(p),s:p=>TIPO_SHORT[p.tipo]||""},{k:"obra",l:"Obra",v:p=>esc(destTxt(p)),s:p=>destTxt(p)},{k:"zona",l:"Zona",v:p=>esc(M.zona[zonaOf(p)]?.nome||"—"),s:p=>M.zona[zonaOf(p)]?.nome},
   {k:"mat",l:"Pedido",v:p=>resumoHtml(p),s:p=>matDesc(p)},{k:"eq",l:"Equipamento",v:p=>esc(eqTxt(p)),s:p=>eqTxt(p)},
   {k:"pretendidaEm",l:"Pretendido",v:p=>`<span class="num">${fmtPed(p.pretendidaEm,p.pretendidaSemHora)}</span>`},{k:"previstoInicio",l:"Previsto",v:p=>`<span class="num">${fmtDT(p.previstoInicio)}</span>`},
@@ -1794,9 +1818,9 @@ function pedTable(id,ps){const sel=id==="ped"&&podeElimPed();S.selPed=S.selPed||
 /* Lista de pedidos agrupada por obra: 1 linha por obra com vários pedidos (expansível); obra única = linha normal */
 /* pedidos de viatura iguais (mesmo tipo, variante e período) ficam numa linha "N pedidos" dentro da obra */
 const pedSubKey=p=>p.tipo==="massas"?"m|"+(p.grupoId||p.id)+"|"+(p.pretendidaEm||"")+"|"+(p.equipamentoId||"")+"|"+(p.variante||""):p.tipo==="viatura"?["v",p.equipamentoId||p.categoriaId||"",p.variante||"",p.periodoInicio||p.pretendidaEm||"",p.periodoFim||""].join("|"):"";
-function pedSubHead(rs){const p=rs[0];const m=new Map();rs.forEach(x=>m.set(x.estado,(m.get(x.estado)||0)+1));
+function pedSubHead(rs){const p=rs[0];
   const per=p.periodoInicio?`${fmtDT(p.periodoInicio)}${p.periodoFim?" → "+fmtDT(p.periodoFim):""}`:(p.pretendidaEm?fmtDT(p.pretendidaEm):"");
-  return `<span class="chip c-info">${rs.length} pedidos</span> ${chipT(p)} <b>${esc(eqTxt(p))}</b>${per?` <span class="muted">· ${esc(per)}</span>`:""} ${[...m.entries()].map(([e,n])=>`<span class="chip ${EST_CLS[e]||"c-idle"}">${n} ${esc(e)}</span>`).join(" ")}`;}
+  return `<span class="chip c-info">${rs.length} pedidos</span> ${chipT(p)} <b>${esc(eqTxt(p))}</b>${per?` <span class="muted">· ${esc(per)}</span>`:""} ${estGrp(rs)} ${viaGrp(rs)}`;}
 const pedGrpKey=p=>p.obraId?"o:"+p.obraId:"c:"+normNome(p.cliente||p.localDescarga||p.id);
 function pedGrpHead(rs){const p=rs[0],o=M.obra[p.obraId];const nome=o?`${o.codigo} · ${o.nome}`:(p.cliente||p.localDescarga||"Sem obra");
   const cnt=(arr,f)=>{const m=new Map();arr.forEach(x=>{const k=f(x);if(k)m.set(k,(m.get(k)||0)+1);});return [...m.entries()];};
@@ -1810,12 +1834,12 @@ function pedGrpCells(rs){const p=rs[0],o=M.obra[p.obraId];const nome=o?`${o.codi
   const tps=[...new Map(rs.map(x=>[x.tipo,x])).values()].map(x=>chipT(x)).join(" ");
   const ini=rs.map(pedIni).filter(Boolean).sort(),fim=rs.map(x=>x.periodoFim).filter(Boolean).sort();
   const pr=[...rs].sort((a,b)=>(PRIO_ORD[a.prioridade]??9)-(PRIO_ORD[b.prioridade]??9))[0];
-  return {tipo:tps,obra:`<b class="loc-c" title="${esc(nome)}">${esc(nome)}</b><span class="chip c-info">${rs.length} ${rs.length===1?"pedido":"pedidos"}</span>`,
+  return {tipo:tps+(rs.length===1?nPeq(p):""),_ac:rs.length===1?btAc(p):"",obra:`<b class="loc-c" title="${esc(nome)}">${esc(nome)}</b><span class="chip c-info">${rs.length} ${rs.length===1?"pedido":"pedidos"}</span>`,
     localCarga:locs(x=>x.tipo==="viatura"?"":locTxt(x,"c")),localDescarga:locs(x=>locTxt(x,"d")||destTxt(x)),
-    mat:`<span class="muted">${cnt(rs,x=>eqTxt(x)).map(([t,n])=>`${n}× ${esc(t)}`).join(" · ")}</span>`,
+    mat:`<span class="muted">${cnt(rs,x=>eqTxt(x)).map(([t,n])=>`${n}× ${esc(t)}`).join(" · ")}</span>${viaGrp(rs)}`,
     _ini:ini.length?`<span class="num">${fmtDT(ini[0])}</span>`:'<span class="muted">—</span>',
     periodoFim:fim.length?`<span class="num">${fmtDT(fim[fim.length-1])}</span>`:'<span class="muted">—</span>',
-    estado:cnt(rs,x=>x.estado).map(([e,n])=>`<span class="chip ${EST_CLS[e]||"c-idle"}">${n} ${esc(e)}</span>`).join(" "),
+    estado:estGrp(rs),
     prioridade:pr?chipP(pr.prioridade):""};}
 function vPedidos(){const f=S.f.ped,base=pedBase(),ps=pedFilt(base),chips=pedChips(),todosP=scope(),uE=new Set(todosP.map(p=>p.equipamentoId)),uS=new Set(todosP.map(estV));
   const fora=S.gq.trim()&&!pedSoTudo()?todosP.filter(p=>matchQ(p,S.gq)).length-ps.length:0;
@@ -1856,6 +1880,7 @@ function vNovo(){if(!can.pedido())return denied();if(!S.form)S.form=novoForm();c
   const head=`<div class="phead"><div><h1>${ed?`Editar pedido ${esc(ed.numero)}`:"Novo pedido de transporte"}</h1><p ${F.tipo?"hidden":""}>Escolha o tipo de pedido; o formulário mostra só o que esse pedido precisa. Campos com * são obrigatórios para submeter.</p></div>${ed?`<button class="btn" data-act="cancelForm">Sair sem guardar</button>`:""}</div>
   ${ed&&ed.estado==="Devolvido para correção"?`<div class="note warn"><b>Devolvido para correção:</b> ${esc(ed.motivos?.devolucao||"")}</div>`:""}
   ${ed&&ed.estado==="Suspenso"?`<div class="note warn"><b>Suspenso:</b> ${esc(ed.suspMotivo||"")}${suspF(F)?"":`<br><b>A retomar o pedido.</b> Confirme as datas${ed.destinoPendente?" e indique o local de descarga":""} e guarde: volta a “Por agendar”.`}</div>`:""}
+  ${F._dup?`<div class="note"><b>Cópia do ${esc(F._dup)}.</b> Indique as datas e confirme os dados. O pedido original não é alterado.</div>`:""}
   ${!obras.length?`<div class="note warn">Não há obras ativas associadas a si. ${can.obra()?`<a href="#obras" data-act="novaObra">Criar uma obra</a> antes de pedir um transporte.`:"Peça a criação de uma obra."}</div>`:""}`;
   const cpt=" compact";
   const tipos=`<section class="form-sec${cpt} nv-tipo ${F.tipo?"on":""}"><header><h3>Tipo de pedido</h3></header><div class="tipos">${Object.keys(TIPO_NOVO).map(k=>TIPOS.find(t=>t.k===k)).filter(t=>t&&(t=>t.k!=="cisterna"||can.log()||F.tipo==="cisterna")).map((t,i)=>`<button class="tipo ${F.tipo===t.k?"on":""}" data-act="setTipo" data-a="${t.k}" aria-pressed="${F.tipo===t.k}" title="${esc(t.n)}"><span class="k">${i+1}</span><b>${esc(TIPO_NOVO[t.k]||t.n)}</b><small>${esc(t.d)}</small></button>`).join("")}</div></section>`;
@@ -2174,7 +2199,7 @@ async function guardarPed(submeter,opt={}){const F=S.form;F.err="";const t=F.tip
     const novas=F.id?datas.slice(1):datas;
     if(novas.length){const criados=F.id?[p]:[];
       for(const dat of novas){const numero=await proximoNumero();const ref=db.collection("pedidos").doc();const tt=nowISO();
-        const q={id:ref.id,numero,criadoEm:tt,criadoPor:S.me.id,estado:submeter?estSub:"Rascunho",paraAprovacao:aprov,...dat,grupoId:grupo,combId:dat.combTot?grupo:null,recurso:{},historico:[{em:tt,por:S.me.id,acao:"Criado",detalhe:TIPO[t].n+(grupo?` (${datas.length} pedidos criados em conjunto${dat.combTot?" · carga combinada":""})`:"")}].concat(submeter?[{em:tt,por:S.me.id,acao:susp?"Suspenso":"Submetido (entra logo em pedidos)",detalhe:susp?sMot:""}]:[])};
+        const q={id:ref.id,numero,criadoEm:tt,criadoPor:S.me.id,estado:submeter?estSub:"Rascunho",paraAprovacao:aprov,...dat,grupoId:grupo,combId:dat.combTot?grupo:null,recurso:{},historico:[{em:tt,por:S.me.id,acao:"Criado",detalhe:TIPO[t].n+(F._dup?` · duplicado do ${F._dup}`:"")+(grupo?` (${datas.length} pedidos criados em conjunto${dat.combTot?" · carga combinada":""})`:"")}].concat(submeter?[{em:tt,por:S.me.id,acao:susp?"Suspenso":"Submetido (entra logo em pedidos)",detalhe:susp?sMot:""}]:[])};
         if(submeter)q.submetidoEm=tt;await W(()=>ref.set(Object.fromEntries(Object.entries(q).filter(([k])=>k!=="id"))));criados.push(q);
         if(submeter&&criados.length>1)notify(aprov?"submetido":"novo",q,`${q.numero} ${aprov?"aguarda aprovação":"novo pedido "+estTx} · ${TIPO_SHORT[t]} (${destTxt(q)})`,["perfil:logistica",...logIds(q).filter(x=>!String(x).startsWith("g:")).map(u=>"u:"+u)]);}
       p=criados[0];if(F._ipd)await ipdFeito(F._ipd,criados);if(criados.length>1){toast(`${criados.length} pedidos ${submeter?(aprov?"submetidos para aprovação":"registados: "+estTx+(susp?"s":"")):"guardados como rascunho"}: ${criados.map(c=>c.numero).join(", ")}.`);S.form=null;location.hash=F._ipd?"importar":"pedidos";render();return;}}
@@ -3582,6 +3607,7 @@ function pedAcoes(P){const b=[];const L=can.log(),e=P.estado;
   if(L&&e==="Em execução")b.push(`<button class="btn" data-act="agendar" data-a="${P.id}">Recursos</button><button class="btn" data-act="editValid" data-a="${P.id}">Editar validação</button><button class="btn pri" data-act="concluir" data-a="${P.id}">Confirmar conclusão</button>`);
   if(L&&e==="Concluído")b.push(`<button class="btn" data-act="custo" data-a="${P.id}">Atualizar custo efetivo</button><button class="btn pri" data-act="editValid" data-a="${P.id}">Editar validação</button>`);
   if(L&&!["Rascunho","Rejeitado","Cancelado"].includes(e))b.push(`<button class="btn" data-act="ocorr" data-a="${P.id}">Registar ocorrência</button>`);
+  if(can.pedido()&&(P.tipo!=="cisterna"||L))b.push(`<button class="btn" data-act="duplicar" data-a="${P.id}">Duplicar pedido</button>`);
   if(podeCancelar(P))b.unshift(`<button class="btn bad" data-act="cancelar" data-a="${P.id}">Cancelar pedido</button>`);
   return b.join("");}
 function agendarBody(P,m){const F=m.f;P={...P,fds:!!F.fds};const P0=P,multi=pedMulti(P);if(pedDiaria(P)&&F.dia){if(F._diaU!==F.dia)pedDiaSet(P,F,F.dia);P=pedNoDia(P,F.dia);}const eqSel=F.equipamentoId||"";
@@ -4050,6 +4076,11 @@ const A={
     cDesc:c.descricao||(p.tipo!=="cisterna"&&M.mat[c.materialId]?.nome)||"",cMat:c.materialId||"",cC:c.c??"",cL:c.l??"",cA:c.a??"",cPeso:c.peso??"",cVol:c.volumes??"",cUn:c.volumes!=null?linUn(c,p):"pal",cLk:((p.linhas||[])[0]||{}).lk||"",nCargas:p.nCargas??"1",...(p.massas?{mOp:p.massas.op||"massas",mEnc:p.massas.encarregado||"",mCarro:p.massas.carro||"semi",mTon:p.massas.ton??"",mModo:p.massas.modo||"virada",mUnica:!!p.massas.unica,mCap:p.massas.cap??"",mDur:p.massas.periodo||"carga"}:{}),maquinas:(p.maquinas||[]).map(m=>m.num),maqDisp:toInput(p.maqDisp),kmManual:p.kmManual??"",
     obraCarga:(()=>{if(!NOVO_LAY.includes(p.tipo))return undefined;const o=S.d.obras.find(o=>`${o.codigo} · ${o.nome}`===p.localCarga||(p.coordCarga&&obraCoordTxt(o)===p.coordCarga));return o?o.id:p.tipo==="fornecedor"&&(!p.localCarga||p.localCarga===p.fornecedorNome||p.localCarga===fornLoc(M.forn[p.fornecedorId]).m)?"":(p.localCarga?"__outro":"");})(),obraDesc:(()=>{if(!NOVO_LAY.includes(p.tipo))return undefined;const o=S.d.obras.find(o=>`${o.codigo} · ${o.nome}`===p.localDescarga||(p.coordDescarga&&obraCoordTxt(o)===p.coordDescarga));return o?o.id:(p.obraId&&!p.localDescarga?p.obraId:(p.localDescarga?"__outro":""));})(),partida:(p.partida&&p.partida.v)||("s:"+(CFG().sedePadrao||"Tojal")),partidaCoord:(p.partida&&p.partida.coord)||"",tCarga:p.tempoCargaMin!=null?String(p.tempoCargaMin):String(CFG().tCargaMin??30),tDescarga:p.tempoDescargaMin!=null?String(p.tempoDescargaMin):String(CFG().tDescargaMin??30),cliente:p.cliente||"",clienteId:p.tipo==="cisterna"?(p.clienteId||(S.d.clientes||[]).find(c=>normNome(c.nome)===normNome(p.cliente))?.id||(p.cliente?"__outro":"")):"",cMatOutro:p.tipo==="cisterna"&&!(p.carga&&p.carga.materialId)?(p.carga&&p.carga.descricao)||"":"",cHoraCarga:p.horaCarga||"",cJanela:p.janelaDescarga||"",localCarga:p.localCarga||"",localDescarga:p.localDescarga||"",coordCarga:p.coordCarga||"",coordDescarga:p.coordDescarga||"",dispEm:toInput(p.dispEm),dispEm_semHora:!!p.dispSemHora,pretendidaEm:toInput(p.pretendidaEm),pretendidaEm_semHora:!!p.pretendidaSemHora,periodoInicio_semHora:!!(p.periodoSemHora&&p.periodoSemHora.inicio),periodoFim_semHora:!!(p.periodoSemHora&&p.periodoSemHora.fim),instrucoes:p.instrucoes||"",restricoes:p.restricoes||"",anexos:[...(p.anexos||[])],paraAprovacao:p.estado==="Devolvido para correção"||p.estado==="Pendente de aprovação"||!!p.paraAprovacao};
     locAssumir(S.form);S.form._auto={c:S.form.localCarga,d:S.form.localDescarga};S.modal=null;location.hash="novo";render();},
+  pedMenu(id){const b=[...document.querySelectorAll(".ac-b")].find(x=>x.dataset.a===id),r=b&&b.getBoundingClientRect();if(r)showPedMenu(r.right-230,r.bottom+4,id);},
+  /* novo pedido com os mesmos dados; as datas, a suspensão, os anexos e o planeamento não passam */
+  duplicar(id){const p=M.ped[id];if(!p||!can.pedido())return;A.editar(id);const F=S.form;Object.assign(F,{id:null,_dup:p.numero,suspenso:false,suspMotivo:"",destPend:false,paraAprovacao:false,_logMan:false,logisticaId:"",logisticaIds:[],anexos:[],
+    pretendidaEm:"",dispEm:"",periodoInicio:"",periodoFim:"",maqDisp:"",pretendidaEm_semHora:false,dispEm_semHora:false,periodoInicio_semHora:false,periodoFim_semHora:false,cLk:""});F.mExtra.forEach(x=>x.cLk="");
+    Object.keys(F).filter(k=>/_(d|h)$/.test(k)).forEach(k=>delete F[k]);render();window.scrollTo(0,0);},
   async submeter(a){const[id,mo]=String(a).split("|");A.editar(id);S.form.paraAprovacao=mo==="aprov";await guardarPed(true);},
   decidir(a){const[id,tipo]=a.split("|");S.modal={t:"decisao",id,tipo,f:{prioridade:M.ped[id].prioridade||"normal",urgente:M.ped[id].prioridade==="urgente",nota:"",motivo:""}};render();},
   async doDecisao(next){const m=S.modal,P=M.ped[m.id],f=m.f;if(f.urgente!=null)f.prioridade=prioDe(f.urgente,P.prioridade);if(P.estado!=="Pendente de aprovação"){m.err="Este pedido já foi tratado por outra pessoa.";return render();}
@@ -4493,6 +4524,7 @@ document.addEventListener("contextmenu",e=>{const t=e.target.closest("[data-del]
 document.addEventListener("click",e=>{if(ctxEl&&!e.target.closest(".ctx"))hideCtx();},true);
 window.addEventListener("scroll",hideCtx,{passive:true});
 /* Painel "Por agendar": botão direito para combinar ou separar; Ctrl+clique para selecionar */
+document.addEventListener("contextmenu",e=>{const t=e.target.closest&&e.target.closest("table.ped-l tr");if(!t)return;const b=t.querySelector(".ac-b");if(!b)return;e.preventDefault();showPedMenu(e.clientX,e.clientY,b.dataset.a);});
 document.addEventListener("contextmenu",e=>{const it=e.target.closest&&e.target.closest(".ag-it[data-drag]");if(!it||!can.log())return;e.preventDefault();showCombCtx(e.clientX,e.clientY,it.dataset.drag);});
 document.addEventListener("click",e=>{if(!(e.ctrlKey||e.metaKey))return;const it=e.target.closest&&e.target.closest(".ag-it[data-drag]");if(!it||!can.log()||e.target.closest("button,input,a,select"))return;e.preventDefault();e.stopPropagation();A.agSel(it.dataset.drag);},true);
 /* o mesmo nos cartões das viaturas */
