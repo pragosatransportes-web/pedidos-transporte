@@ -779,7 +779,8 @@ function locResolve(name){const c=parseCoords(name);if(c)return c;const n=normLo
 function haversine(a,b){const R=6371,r=x=>x*Math.PI/180;const dLat=r(b.lat-a.lat),dLon=r(b.lon-a.lon);const s=Math.sin(dLat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(s));}
 /* ===== Rotas: ponto de partida → carga → descarga (mapa OpenStreetMap, rotas OSRM, tempos pelo motor do planeador) ===== */
 const partId=vid=>{const p=String(vid||"").startsWith("pm:")&&PS.pm.find(x=>"pm:"+x.id===vid);return String(p?"pm:"+pmKey(p):vid||"").replace(/[^A-Za-z0-9_\-.~:@+]/g,"_");};
-function partidaDefault(vid){const _p=String(vid||"").startsWith("pm:")&&PS.pm.find(x=>"pm:"+x.id===vid),L=S.d.partidas||[];const d=_p?pmGet(Object.fromEntries(L.filter(x=>x.id.startsWith("pm:")).map(x=>[x.id.slice(3),x])),_p):L.find(x=>x.id===partId(vid));if(d&&d.v)return d.v;const v=M.via[vid];const zn=v?M.zona[vZona(v)]?.nome:"";const sd=zn&&sedesCfg().find(x=>normNome(x.nome)===normNome(zn));return sd?"s:"+sd.nome:"s:"+(CFG().sedePadrao||"Tojal");}
+function partDoc(vid){const _p=String(vid||"").startsWith("pm:")&&PS.pm.find(x=>"pm:"+x.id===vid),L=S.d.partidas||[];const d=_p?pmGet(Object.fromEntries(L.filter(x=>x.id.startsWith("pm:")).map(x=>[x.id.slice(3),x])),_p):L.find(x=>x.id===partId(vid));return d&&d.v?d:null;}
+function partidaDefault(vid){const d=partDoc(vid);if(d)return d.v;const v=M.via[vid];const zn=v?M.zona[vZona(v)]?.nome:"";const sd=zn&&sedesCfg().find(x=>normNome(x.nome)===normNome(zn));return sd?"s:"+sd.nome:"s:"+(CFG().sedePadrao||"Tojal");}
 function rotaPedido(P,partidaV,partidaCoord,cb){const G={tipo:P.tipo,localCarga:P.localCarga,coordCarga:P.coordCarga,localDescarga:P.localDescarga,coordDescarga:P.coordDescarga,tCarga:P.tempoCargaMin??CFG().tCargaMin,tDescarga:P.tempoDescargaMin??CFG().tDescargaMin,partida:partidaV,partidaCoord};return rotaCalc(G,{cb});}
 /* Regresso à sede no fim do serviço: condução desde o local da obra/descarga até à sede escolhida */
 function sedeRegDefault(F){const p=F.partida||"";if(p.startsWith("s:"))return p.slice(2);const d=F.viaturaId?partidaDefault(F.viaturaId):"";return d.startsWith("s:")?d.slice(2):(CFG().sedePadrao||"Tojal");}
@@ -892,7 +893,11 @@ function planDados(){const pt=x=>x?{lat:x.lat,lon:x.lon}:null,hj=todayKey(),dt=(
   /* disp: dias em que cada conjunto não pode trabalhar (férias/BM do motorista, sem motorista, oficina, manutenção ou indisponível) */
   const disp={};viaturasAll().filter(v=>v.virtual).forEach(v=>{const o=disp[v.pm.id]={mot:vMot(v),dias:{}},d=v.disponibilidade||"disponivel",mt=vMot(v);
     for(let i=0,k=hj;i<120;i++,k=addDays(k,1)){const a=mt?motAus(mt,k):null,of=viaOfi(v,k),r=d!=="disponivel"?(d==="manutencao"?"Em manutenção":"Indisponível"):of?"Oficina":!mt?"Sem motorista":a?{ferias:"Férias",bm:"Baixa médica"}[a.tipo]||"Motorista ausente":"";if(r)o.dias[k]=r;}});
-  return {hoje:hj,peds,ocup,folga,disp,ext:PM_EXT.map(n=>({nome:n,contacto:extTr(n).contacto})),pode:!!can.log()};}
+  /* locais: de onde sai cada conjunto (sede ou ponto de partida) e onde fica no fim do que já tem planeado em cada dia */
+  const base={},fim={};viaturasAll().filter(v=>v.virtual).forEach(v=>{const G={partida:partidaDefault(v.id),partidaCoord:(partDoc(v.id)||{}).coord||""},q=ptPartida(G);base[v.pm.id]={nome:(q&&q.nome)||partidaNome(G)||"Sede",...(pt(q)||{})};});
+  const ult={};S.d.pedidos.forEach(p=>{const v=String(p.recurso?.viaturaId||"");if(!v.startsWith("pm:")||p.arquivado||!p.previstoInicio||![...PLAN,"Em execução"].includes(p.estado))return;const e=fimPrevisto(p)||Date.parse(p.previstoInicio),k=dayKey(new Date(e).toISOString()),id=v.slice(3),c=id+k;if(k<hj||(ult[c]||0)>e)return;
+    ult[c]=e;const q=p.recurso.regresso?null:pt(ptLoc(p.localDescarga,p.coordDescarga));(fim[id]=fim[id]||{})[k]=q?{nome:locTxt(p,"d")||"última descarga",...q}:null;});
+  return {hoje:hj,peds,ocup,base,fim,folga,disp,ext:PM_EXT.map(n=>({nome:n,contacto:extTr(n).contacto})),pode:!!can.log()};}
 function planEnvia(){try{const w=planFrame&&planFrame.contentWindow;if(!w||!w.cpsaPedidos||S.boot!=="ready"||!S.loaded.pedidos)return;const d=planDados(),j=JSON.stringify(d);if(j===_planJ)return;_planJ=j;w.cpsaPedidos(JSON.parse(j));}catch(e){console.warn(e);}}
 /* chamadas feitas pelo quadro */
 /* motivos que impedem usar a viatura (e o motorista indicado) nos dias pedidos: oficina, manutenção, indisponível, férias, baixa ou outra ausência */

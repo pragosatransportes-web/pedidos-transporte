@@ -340,7 +340,6 @@
     <div class="note" style="margin-bottom:10px">Há <b>duas formas</b> de o planeador saber onde fica um sítio:<br>1) <b>Dar-lhe nome aqui</b> — o nome do local (ex.: <i>Tojal</i>, <i>Santa Eulália</i>, uma obra) e as coordenadas. Depois basta escrever esse nome na Origem/Destino do pedido (funciona por correspondência parcial: «Santa Eulália» combina com «Pedreira Santa Eulália»).<br>2) <b>Colar coordenadas diretamente</b> no campo Origem/Destino do pedido, no formato <code>38.98, -8.98</code> (lat, lon) — sem precisar de as registar aqui.</div>
     <div class="grid g2" style="margin-bottom:10px">
       <div><label>Fator distância rodoviária (× linha reta)</label><input type="number" step="0.05" id="roadFactor"></div>
-      <div><label>Limite p/ encadear sem penalizar (km vazios)</label><input type="number" step="5" id="chainKm"></div>
     </div>
     <label>🔎 Procurar local e adicionar coordenadas automaticamente</label>
     <div class="flex" style="gap:6px;margin:4px 0 6px">
@@ -752,7 +751,7 @@ function syncParts(){
   return out;
 }
 function setSync(txt,cls){ const el=document.getElementById('syncStat'); if(el){ el.textContent=txt; el.className='pill '+(cls||'p-mut'); } }
-function save(){
+function save(){ KMC.clear();
   try{ localStorage.setItem(LS, JSON.stringify(ST)); }catch(e){}
   if(!SYNC.db||!SYNC.ready) return;
   if(SYNC.ro){ setSync('Só consulta · alterações não guardadas','p-warn'); return; }
@@ -831,7 +830,6 @@ let LAST_RESULT=null; // último resultado calculado (para guardar no histórico
 let LAST_PREF_CTX=null; // contexto (classes) da última simulação, para guardar preferência de conjuntos
 let LAST_MISSING_LOCS=[]; // locais sem coordenadas do último plano (para "adicionar aos Locais")
 let PLAN=null; // plano do planeador (rotas+viagens), ajustável manualmente
-function dhTo(fromDest,toOrig){let dh=kmBetween(fromDest,toOrig);if(dh==null)dh=normLoc(fromDest)===normLoc(toOrig)?0:null;return dh;}
 function moveTrip(id,pmId){
   if(!PLAN)return; const t=PLAN.trips.find(x=>String(x.id)===String(id)); if(!t)return;
   const pm=ST.pm.find(p=>p.id===pmId); if(!pm)return;
@@ -840,10 +838,11 @@ function moveTrip(id,pmId){
     const motivos=[];
     if(overW)motivos.push('Peso '+(t.peso/1000).toFixed(1)+' t excede a capacidade útil ('+(pm.cap/1000).toFixed(1)+' t)');
     if(overL)motivos.push('Comprimento '+t.comp.toFixed(1)+' m excede o comprimento de carga ('+pmLen(pm).toFixed(1)+' m)');
-    return askConfirm('⚠ ATENÇÃO — '+pm.id+' ('+pm.trator+') fica fora dos limites para esta viagem:\n\n• '+motivos.join('\n• ')+'\n\nQuer mesmo atribuir esta carga ao '+pm.id+'?',()=>{MOV[t.key]=pmId;t.assigned=pmId;renderPlan();},()=>renderPlan());
+    return askConfirm('⚠ ATENÇÃO — '+pm.id+' ('+pm.trator+') fica fora dos limites para esta viagem:\n\n• '+motivos.join('\n• ')+'\n\nQuer mesmo atribuir esta carga ao '+pm.id+'?',()=>{moveJa(t,pm);},()=>renderPlan());
   }
-  MOV[t.key]=pmId; t.assigned=pmId; renderPlan();
+  moveJa(t,pm);
 }
+function moveJa(t,pm){ CSQ.clear(); MOV[t.key]=pm.id; Object.values(PLAN.seq).forEach(L=>{const i=L.indexOf(t);if(i>=0)L.splice(i,1);}); const m=melhorLugar(t,[pm],PLAN.seq); PLAN.seq[pm.id].splice(m.i,0,t); t.assigned=pm.id; renderPlan(); }
 function saveBtnHTML(){return '<div class="flex" style="margin-top:14px;gap:10px;align-items:center"><button class="btn" onclick="saveResultToHistory()">💾 Guardar no histórico</button><span id="saveHistMsg" class="small muted"></span></div>';}
 function saveResultToHistory(){
   if(!LAST_RESULT||!LAST_RESULT.viagens||!LAST_RESULT.viagens.length){return;}
@@ -1300,16 +1299,23 @@ document.querySelectorAll('.modeBtn').forEach(b=>b.onclick=()=>{
   if(b.dataset.m==='plan') renderReqTable();
 });
 /* Pedidos "Entregar máquina" por agendar, entregues pela página principal (planEnvia). Não há lista própria. */
-let PED={hoje:'',peds:[],ocup:{},folga:[],disp:{},ext:[],pode:false}, PED_FORA=new Set(), DUP_VISTO=new Set(), PED_PT={}, MOV={};
+let PED={hoje:'',peds:[],ocup:{},base:{},fim:{},folga:[],disp:{},ext:[],pode:false}, PED_FORA=new Set(), DUP_VISTO=new Set(), PED_PT={}, MOV={};
 function pai(f,...a){ try{ if(window.parent!==window&&typeof window.parent[f]==='function') return window.parent[f](...a); }catch(e){ console.warn(e); } alert('Abra o planeamento a partir da plataforma Pedidos de Transporte.'); }
 const escH=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 window.cpsaPedidos=function(d){
-  PED=d; PED_PT={};
+  PED=d; PED_PT={}; KMC.clear();
   /* um pedido repetido não entra na otimização; quem quiser volta a marcá-lo */
   d.peds.forEach(p=>{ if(p.dup){ if(!DUP_VISTO.has(p.id)){ DUP_VISTO.add(p.id); PED_FORA.add(p.id); } } else if(DUP_VISTO.delete(p.id)) PED_FORA.delete(p.id); });
-  d.peds.forEach(p=>{ [[p.orig,p.o],[p.dest,p.d]].forEach(([n,c])=>{ const k=normLoc(n); if(k&&c&&!PED_PT[k]) PED_PT[k]={lat:c.lat,lon:c.lon,nome:n}; }); });
-  renderReqTable(); renderDisp(); renderLoad(); if(PLAN) planRoutes();
+  /* o mesmo nome com coordenadas diferentes são locais diferentes: um sinal invisível no nome distingue-os */
+  d.peds.forEach(p=>{ [['orig',p.o],['dest',p.d]].forEach(([f,c])=>{ let n=p[f],k=normLoc(n); if(!k||!c)return;
+    for(let i=0;i<30&&PED_PT[k]&&haversine(PED_PT[k],c)>0.5;i++){ n+='\u200b'; k=normLoc(n); }
+    p[f]=n; if(!PED_PT[k]) PED_PT[k]={lat:c.lat,lon:c.lon,nome:n}; }); });
+  renderReqTable(); renderDisp(); renderLoad(); if(PLAN) replaneia();
 };
+/* pedidos alterados: refaz o plano uma só vez, e só quando o separador está à vista */
+let REP_T=0, REP_V=false;
+function replaneia(){ clearTimeout(REP_T); REP_T=setTimeout(()=>{ if(!PLAN)return; if(!innerWidth||!innerHeight){REP_V=true;return;} planRoutes(); },300); }
+window.addEventListener('resize',()=>{ if(REP_V&&innerWidth&&innerHeight) replaneia(); });
 /* disponibilidade dos conjuntos: motivo por dia, vindo da Frota própria (férias, baixa médica, oficina, manutenção, sem motorista) */
 const indisp=(id,d)=>((PED.disp[id]||{}).dias||{})[d]||'';
 const dataRapida=()=>{const e=document.getElementById('simData');return (e&&e.value)||PED.hoje||hojeLocal();};
@@ -1401,6 +1407,7 @@ document.addEventListener('click',e=>{ const a=e.target.closest&&e.target.closes
 document.getElementById('btnNovoPed').onclick=()=>pai('planNovo',[]);
 document.getElementById('btnPlan').onclick=()=>{ planRoutes(); document.getElementById('planResults').scrollIntoView({block:'start',behavior:'smooth'}); };
 
+const limpaLoc=s=>String(s||'').replace(/\u200b/g,'');
 function normLoc(s){return (s||'').toString().trim().toLowerCase().replace(/\s+/g,' ');}
 function fmtDT(s){return s?s.replace('T',' ').slice(0,16):'—';}
 function fmtPrazo(s){return !s?'—':fmtDate(s)+(s.length>10&&s.slice(11,16)!=='00:00'?' '+s.slice(11,16):'');}
@@ -1560,17 +1567,27 @@ function haversine(a,b){
   const s=Math.sin(dLat/2)**2+Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dLon/2)**2;
   return 2*R*Math.asin(Math.sqrt(s));
 }
-function kmBetween(o,d){ const a=locResolve(o),b=locResolve(d); if(!a||!b)return null; if(a===b)return 0; return Math.round(haversine(a,b)*ST.roadFactor); }
+/* distância entre dois pontos: por estrada (OSRM) quando já se conhece; senão linha reta × fator */
+const ROAD=new Map(), ROAD_T=new Set(), ptK=p=>(+p.lon).toFixed(5)+','+(+p.lat).toFixed(5);
+let KMC=new Map(), ROAD_ERRO=false;
+function ptKm(a,b){ if(!a||!b||a.lat==null||b.lat==null)return null; const x=ptK(a),y=ptK(b); if(x===y)return 0; const r=ROAD.get(x+'|'+y); return Math.round(r!=null?r:haversine(a,b)*ST.roadFactor); }
+function kmBetween(o,d){ const k=o+'|'+d; if(KMC.has(k))return KMC.get(k); const a=locResolve(o),b=locResolve(d), v=!a||!b?null:a===b?0:ptKm(a,b); KMC.set(k,v); return v; }
+const baseDe=id=>{ const b=(PED.base||{})[id]; return b&&b.lat!=null?b:null; };
+/* pede de uma só vez as distâncias por estrada entre todos os locais do plano; quando chegam, volta a otimizar */
+async function pedeEstradas(){
+  const m=new Map(), add=p=>{ if(p&&p.lat!=null&&m.size<100) m.set(ptK(p),p); };
+  Object.values(PED.base||{}).forEach(add); PED.peds.filter(p=>!PED_FORA.has(p.id)&&pedOk(p)).forEach(p=>{add(locResolve(p.orig));add(locResolve(p.dest));});
+  Object.values(PED.fim||{}).forEach(x=>Object.values(x).forEach(add));
+  const ks=[...m.keys()], url=ks.join(';');
+  if(ks.length<2||ROAD_T.has(url)||ks.every(a=>ks.every(b=>a===b||ROAD.has(a+'|'+b))))return; ROAD_T.add(url);
+  const c=new AbortController(), tm=setTimeout(()=>c.abort(),15000);
+  try{ const j=await (await fetch('https://router.project-osrm.org/table/v1/driving/'+url+'?annotations=distance',{signal:c.signal})).json();
+    if(!j||!j.distances)throw new Error('sem distâncias'); j.distances.forEach((r,i)=>r.forEach((x,n)=>{ if(x!=null) ROAD.set(ks[i]+'|'+ks[n],x/1000); })); ROAD_ERRO=false; if(PLAN)planRoutes();
+  }catch(e){ console.warn(e); ROAD_ERRO=true; ROAD_T.delete(url); if(PLAN)renderPlan(); }finally{ clearTimeout(tm); }
+}
 /* ===== Reg. (CE) n.º 561/2006 — tempos de condução ===== */
 function velEff(){ const v=(ST.velLimite||80)*(1-(ST.velReducao||40)/100); return v>0?v:1; }
 function driveH(km){ return km==null?null:km/velEff(); }
-function tripCycle(t){
-  const ret=kmBetween(t.dest,t.orig); const loaded=t.km;
-  let round=null; if(loaded!=null) round=loaded+(ret!=null?ret:loaded); // ida carregada + volta vazia à base
-  const dh=driveH(round);
-  const nB=dh!=null?Math.floor(dh/(ST.pausaApos||4.5)):0; const pausas=nB*(ST.pausaDur||0.75);
-  return {round, driveH:dh, pausas, work: dh!=null? dh+pausas+(ST.tManobra||1):null};
-}
 function dPlus(dstr,n){ const p=(dstr||'').slice(0,10).split('-'); if(p.length<3)return dstr; const dt=new Date(Date.UTC(+p[0],+p[1]-1,+p[2])); dt.setUTCDate(dt.getUTCDate()+n); return dt.toISOString().slice(0,10); }
 function dCmp(a,b){ a=(a||'').slice(0,10); b=(b||'').slice(0,10); return a<b?-1:a>b?1:0; }
 function planDays(list,pmId){
@@ -1583,12 +1600,13 @@ function planDays(list,pmId){
     condMax:Math.round((ST.condMaxDia||9)*60),pausaApos:Math.round((ST.pausaApos||4.5)*60),pausaDur:Math.round((ST.pausaDur||0.75)*60),
     useExt:false,useRed:false,ext0:0,red0:0};
   const from=st=>st?{cont0:st.cont,dia0:st.day,amp0:st.amp,work0:st.work}:{cont0:0,dia0:0,amp0:0,work0:0};
-  let curDate=null, dayIdx=0, st=null;
+  const sede=baseDe(pmId), fimD=(PED.fim||{})[pmId]||{};
+  let curDate=null, dayIdx=0, st=null, pos=null; // pos: onde ficou o conjunto depois da viagem anterior do mesmo dia
   const oc=PED.ocup[pmId]||{}, folga=new Set(PED.folga);
   // serviço já planeado nesse dia para o conjunto: conta na amplitude e no trabalho; condução estimada em metade
   const doDia=d=>oc[d]?{cont0:0,dia0:Math.round(oc[d]/2),amp0:oc[d],work0:0}:null;
   list.forEach(t=>{
-    const cyc=tripCycle(t); t._driveH=cyc.driveH; t._round=cyc.round; t._late=false; t._overDay=false; t._rests=0;
+    t._driveH=null; t._round=null; t._in=null; t._de=''; t._volta=0; t._late=false; t._overDay=false; t._rests=0;
     const earliest=(t.disp&&t.disp.slice(0,10))||today;
     const floor=dCmp(earliest,today)>0?earliest:today;
     if(curDate===null){ curDate=floor; dayIdx=1; st=null; }
@@ -1596,25 +1614,39 @@ function planDays(list,pmId){
     // sábados, domingos e feriados só se o prazo for nesse dia; dias em que o conjunto não está disponível, nunca
     const salta=()=>{ let g=0; while(((folga.has(curDate)&&(t.entregar||'').slice(0,10)!==curDate)||indisp(pmId,curDate))&&g++<130){ curDate=dPlus(curDate,1); if(st){dayIdx++;st=null;} } };
     salta();
-    if(cyc.driveH!=null){
-      const q={...base,dIda:Math.round(t.km/v*60),dVolta:Math.round((cyc.round-t.km)/v*60)};
+    if(t.km!=null){
+      const po=locResolve(t.orig), pd=locResolve(t.dest), out=sede?ptKm(pd,sede):(kmBetween(t.dest,t.orig)??t.km);
+      // de onde vem: a descarga anterior, o último serviço já planeado nesse dia, ou a sede
+      const vem=()=>st&&pos?{p:pos,n:'',seg:true}:fimD[curDate]?{p:fimD[curDate],n:fimD[curDate].nome,oc:true}:sede?{p:sede,n:sede.nome}:null;
+      let w=null; const qd=reg=>{ w=vem(); t._in=w?ptKm(w.p,po):0; return {...base,regresso:reg,dIda:Math.round((t._in+t.km)/v*60),dVolta:Math.round(out/v*60)}; };
       const hasRest=x=>x.ev.some(e=>e.type==='repouso');
       let r,g=0;
-      for(;;){ const ini=st?from(st):doDia(curDate); r=Taco.simulate({...q,...(ini||from(null))});
+      for(;;){ const ini=st?from(st):doDia(curDate); r=Taco.simulate({...qd(true),...(ini||from(null))});
         // viagem de vários dias: o conjunto tem de estar disponível em todos
         const nr=r.ev.filter(e=>e.type==='repouso').length; let livre=true; for(let i=1;i<=nr;i++) if(indisp(pmId,dPlus(curDate,i))) livre=false;
         if((livre&&(!ini||!hasRest(r)))||g++>130) break;
         curDate=dPlus(curDate,1); if(st)dayIdx++; st=null; salta(); }
-      t._ocup=!st&&!!oc[curDate];
+      const iniOk=st?from(st):doDia(curDate)||from(null);
+      t._ocup=!st&&!!oc[curDate]; t._de=w?w.n:''; t._seg=!!(w&&w.seg); t._out=out;
       const rests=r.ev.filter(e=>e.type==='repouso').length;
       t._date=curDate; t._day=dayIdx; t._work=r.end/60; t._rests=rests; t._overDay=rests>0;
       t._pausas=r.s.nPause;
-      if(rests>0){ curDate=dPlus(curDate,rests); dayIdx+=rests; }
-      st=r.state;
-    } else { t._date=curDate; t._day=dayIdx; t._work=null; }
+      if(rests>0){ curDate=dPlus(curDate,rests); dayIdx+=rests; st=r.state; pos=sede; }
+      else { st=Taco.simulate({...qd(false),...iniOk}).state; pos=pd; } // só regressa à sede no fim do dia
+    } else { t._date=curDate; t._day=dayIdx; t._work=null; pos=locResolve(t.dest); }
     if(t.entregar && dCmp(curDate,t.entregar.slice(0,10))>0) t._late=true;
   });
+  list.forEach((t,i)=>{ if(t.km==null)return; const n=list[i+1]; t._volta=t._overDay||!n||n._day!==t._day||!n._seg?t._out:0; t._round=t._in+t.km+t._volta; t._driveH=driveH(t._round); });
 }
+/* custo de uma sequência: prazos falhados, depois km em vazio e dias de espera */
+let CSQ=new Map(), VUID=0; // custos já calculados nesta otimização, por conjunto e sequência de viagens
+function custoSeq(list,pmId){ if(!list.length)return {late:0,km:0,esp:0}; const k=pmId+'|'+list.map(t=>t.uid).join(); let r=CSQ.get(k); if(!r){ r=custoSeqN(list,pmId); CSQ.set(k,r); } return r; }
+function custoSeqN(list,pmId){ planDays(list,pmId); const hj=PED.hoje||hojeLocal(); let late=0,km=0,esp=0;
+  list.forEach(t=>{ if(t._late)late+=1+Math.max(0,(Date.parse(t._date)-Date.parse(t.entregar.slice(0,10)))/864e5)/100; km+=(t._in||0)+(t._volta||0); const d=dCmp(t.disp||'',hj)>0?t.disp.slice(0,10):hj; esp+=Math.max(0,(Date.parse(t._date)-Date.parse(d))/864e5); }); return {late,km,esp}; }
+const custoN=c=>c.late*1e6+c.km+c.esp*ESPERA_KM, ESPERA_KM=15; // esperar 1 dia só compensa se poupar mais de 15 km em vazio
+/* melhor conjunto e melhor posição para uma viagem, dadas as sequências S0 */
+function melhorLugar(t,pms,S0){ let b=null; pms.forEach(p=>{ const L=S0[p.id], c0=custoN(custoSeq(L,p.id));
+  for(let i=Math.max(0,L.length-10);i<=L.length;i++){ const c=custoN(custoSeq([...L.slice(0,i),t,...L.slice(i)],p.id))-c0+p.cap/1e5; if(!b||c<b.c-1e-6)b={p,i,c}; } }); return b; }
 function minStr(a,b){return !a?b:(!b?a:(a<b?a:b));}
 function maxStr(a,b){return !a?b:(!b?a:(a>b?a:b));}
 /* comprimento de carga utilizável do conjunto = total de carga (estrado + pescoço + balanço); recua ao estrado se não definido */
@@ -1625,19 +1657,25 @@ function tripLabel(t){return t.items.map(i=>i.label).join(' + ');}
 const mesmoLoc=(a,b)=>{ if(normLoc(a)===normLoc(b))return true; const k=kmBetween(a,b); return k!=null&&k<1; };
 const locUn=l=>l.reduce((o,x)=>o.some(y=>mesmoLoc(x,y))?o:o.concat([x]),[]);
 function perms(a){ return a.length<2?[a]:a.flatMap((x,i)=>perms(a.filter((_,j)=>j!==i)).map(p=>[x,...p])); }
-/* melhor ordem: primeiro todas as cargas, depois todas as descargas, com a menor volta (inclui o regresso à origem) */
+/* km em vazio de uma viagem: da sede à primeira carga e da última descarga à sede (a sede mais favorável); sem sedes localizadas, o regresso à origem */
+function voltaSede(o,d){ const k='S|'+o+'|'+d; if(KMC.has(k))return KMC.get(k); const a=locResolve(o),b=locResolve(d); let m=null;
+  if(a&&b) ST.pm.forEach(p=>{ const s=baseDe(p.id); if(s&&aTrabalhar(p.id)){ const x=ptKm(s,a)+ptKm(b,s); if(m==null||x<m)m=x; } });
+  if(m==null) m=kmBetween(d,o)||0; KMC.set(k,m); return m; }
+/* km das duas viagens feitas de seguida no mesmo dia, sem passar pela sede (null se não couberem num dia de condução) */
+function kmSeguidas(a,b){ const h=kmBetween(a.dest,b.orig); if(h==null||a.km==null||b.km==null)return null; const t=a.km+h+b.km+voltaSede(a.orig,b.dest); return driveH(t)<=(ST.condMaxDia||9)?t:null; }
+/* melhor ordem: primeiro todas as cargas, depois todas as descargas, com a menor volta (sede → cargas → descargas → sede) */
 function melhorRota(O,D){
   let best=null;
   for(const o of perms(O)) for(const d of perms(D)){ const s=[...o,...d]; let km=0;
     for(let i=1;i<s.length&&km!=null;i++){ const k=kmBetween(s[i-1],s[i]); km=k==null?null:km+k; }
     if(km==null) return {stops:[...O,...D],km:null,ciclo:null};
-    const v=kmBetween(s[s.length-1],s[0]), c=km+(v||0); if(!best||c<best.ciclo) best={stops:s,km,ciclo:c}; }
+    const c=km+voltaSede(s[0],s[s.length-1]); if(!best||c<best.ciclo) best={stops:s,km,ciclo:c}; }
   return best;
 }
 function fazViagem(ids,items,O,D,disp,entregar){
   const peso=items.reduce((a,i)=>a+i.peso,0), comp=items.reduce((a,i)=>a+i.comp,0)+Math.max(0,items.length-1)*(ST.loadGap||0);
   O=locUn(O); D=locUn(D); const r=melhorRota(O,D);
-  return {ids,items,O,D,disp,entregar,peso,comp,stops:r.stops,km:r.km,ciclo:r.ciclo,orig:r.stops[0],dest:r.stops[r.stops.length-1],poupa:0};
+  return {uid:++VUID,ids,items,O,D,disp,entregar,peso,comp,stops:r.stops,km:r.km,ciclo:r.ciclo,orig:r.stops[0],dest:r.stops[r.stops.length-1],poupa:0};
 }
 /* junta duas viagens se couberem num conjunto, se as datas forem compatíveis e se poupar quilómetros */
 function tentaJuntar(a,b){
@@ -1648,14 +1686,30 @@ function tentaJuntar(a,b){
   if(!pickPMfor(a.peso+b.peso,comp,pmsPara(disp,ent))) return null;
   const O=locUn([...a.O,...b.O]), D=locUn([...a.D,...b.D]); if(O.length>3||D.length>3) return null;
   const igual=O.length===1&&D.length===1;
-  const perto=l=>l.every(x=>l.every(y=>{const k=kmBetween(x,y);return k!=null&&k<=ST.chainKm;}));
-  if(!igual&&!(perto(O)&&perto(D))) return null;
   const t=fazViagem([...a.ids,...b.ids],[...a.items,...b.items],O,D,disp,ent);
-  const p=t.ciclo!=null&&a.ciclo!=null&&b.ciclo!=null?a.ciclo+b.ciclo-t.ciclo:null;
-  if(!igual&&!(p>0)) return null;
+  // poupança face à melhor alternativa: duas idas à sede ou uma viagem a seguir à outra. Serve também para cargas a meio do caminho
+  const p=t.ciclo!=null&&a.ciclo!=null&&b.ciclo!=null?Math.min(a.ciclo+b.ciclo,kmSeguidas(a,b)??1e9,kmSeguidas(b,a)??1e9)-t.ciclo:null;
+  if(!igual&&!(p>=10)) return null;
   t.poupa=a.poupa+b.poupa+(p||0); t.ganho=p==null?0.5:p+(igual?0.5:0); return t;
 }
+const porPrazo=(a,b)=>{const ea=a.entregar||'9999',eb=b.entregar||'9999';if(ea!==eb)return ea<eb?-1:1;return (a.disp||'')<(b.disp||'')?-1:(a.disp||'')>(b.disp||'')?1:0;};
+/* distribui as viagens pelos conjuntos: cada uma vai para o conjunto e a posição com menos atrasos, menos km em vazio e menos espera; as escolhas manuais mantêm-se */
+function distribui(T){
+  const S0={}; ST.pm.forEach(p=>S0[p.id]=[]); const L0=T.slice().sort(porPrazo);
+  const pms=t=>{ const man=ST.pm.find(p=>p.id===MOV[t.key]&&temDia(p.id,t.disp,'')); return man?[man]:ST.pm.filter(p=>t.peso<=p.cap&&t.comp<=pmLen(p)&&temDia(p.id,t.disp,'')); };
+  L0.forEach(t=>{ t.pm=pickPMfor(t.peso,t.comp); t.excede=!t.pm; t.key=t.items.map(i=>i.pid+':'+i.num).sort().join('|'); t.assigned=null; t.semDisp=null; t._date=null; if(t.excede)return;
+    const m=melhorLugar(t,pms(t),S0);
+    if(m){t.assigned=m.p.id;S0[m.p.id].splice(m.i,0,t);} else t.semDisp=ST.pm.filter(p=>t.peso<=p.cap&&t.comp<=pmLen(p)).map(p=>p.id); });
+  // melhoria: volta a colocar cada viagem, agora que se conhecem as outras
+  for(let v=0,mud=true;v<3&&mud;v++){ mud=false; L0.forEach(t=>{ if(!t.assigned)return; const L=S0[t.assigned],i=L.indexOf(t), c1=custoN(custoSeq(L,t.assigned)); L.splice(i,1);
+    const g=c1-custoN(custoSeq(L,t.assigned))+ST.pm.find(p=>p.id===t.assigned).cap/1e5, m=melhorLugar(t,pms(t),S0);
+    if(m&&m.c<g-0.5){t.assigned=m.p.id;S0[m.p.id].splice(m.i,0,t);mud=true;} else L.splice(i,0,t); }); }
+  // total: km em vazio, esperas e atrasos + km carregados + 10 km por viagem (carga e descarga)
+  const custo=ST.pm.reduce((s,p)=>s+custoN(custoSeq(S0[p.id],p.id)),0)+L0.reduce((s,t)=>s+(t.km||0)+10+(t.assigned?0:1e5),0);
+  return {S0,custo};
+}
 function planRoutes(){
+  clearTimeout(REP_T); REP_V=false; KMC.clear(); CSQ.clear();
   const R=document.getElementById('planResults');
   if(!ST.pm.length){R.innerHTML='<div class="card warnbox">Não há conjuntos porta-máquinas definidos em Parâmetros.</div>';return;}
   const inc=PED.peds.filter(p=>pedOk(p)&&!PED_FORA.has(p.id));
@@ -1674,42 +1728,33 @@ function planRoutes(){
     bins.forEach((b,i)=>{const x=cria(b);x.partido=`${i+1}/${bins.length}`;trips.push(x);});
   });
   const sep=trips.reduce((a,t)=>a+(t.ciclo||0),0);
-  for(;;){ let m=null; for(let i=0;i<trips.length;i++)for(let j=i+1;j<trips.length;j++){const t=tentaJuntar(trips[i],trips[j]);if(t&&(!m||t.ganho>m.t.ganho))m={t,i,j};}
-    if(!m)break; trips=trips.filter((_,k)=>k!==m.i&&k!==m.j).concat([m.t]); }
-  trips.forEach(t=>{const pm=pickPMfor(t.peso,t.comp);t.pm=pm;t.excede=!pm;t.key=t.items.map(i=>i.pid+':'+i.num).sort().join('|');
-    const L=combinedLoad(t.items.map(i=>i.num));t.legal=classify(L,t.entregar||t.disp);t.pilot=pilotCar(L,pm||ST.pm[0]);});
-  trips.sort((a,b)=>{const ea=a.entregar||'9999',eb=b.entregar||'9999';if(ea!==eb)return ea<eb?-1:1;return (a.disp||'')<(b.disp||'')?-1:1;});
-  // atribuição inicial: escolhas manuais primeiro, depois encadeamento por proximidade, depois o conjunto menos ocupado
-  const S0={};ST.pm.forEach(p=>S0[p.id]=[]);
-  const carga=p=>S0[p.id].length+Object.keys(PED.ocup[p.id]||{}).length;
-  trips.forEach((t,i)=>{ t.id=i; t.assigned=null; if(t.excede)return;
-    const compat=ST.pm.filter(p=>t.peso<=p.cap&&t.comp<=pmLen(p));
-    // só conjuntos com dias livres; primeiro os que cumprem o prazo, depois o encadeamento, depois o menos ocupado
-    const cand=compat.filter(p=>temDia(p.id,t.disp,'')).map(p=>{planDays([...S0[p.id],t],p.id); const u=S0[p.id].slice(-1)[0], dh=u?dhTo(u.dest,t.orig):null; return {p,late:t._late?1:0,date:t._date,dh:dh!=null&&dh<=ST.chainKm?dh:1e6};})
-      .sort((a,b)=>a.late-b.late||(a.late?dCmp(a.date,b.date):0)||a.dh-b.dh||carga(a.p)-carga(b.p)||a.p.cap-b.p.cap);
-    const man=ST.pm.find(p=>p.id===MOV[t.key]&&temDia(p.id,t.disp,''));
-    const chosen=man||(cand[0]&&cand[0].p);
-    if(chosen){t.assigned=chosen.id;S0[chosen.id].push(t);} else {t.semDisp=compat.map(p=>p.id);t._date=null;}
-  });
-  PLAN={trips,sep};
-  renderPlan();
+  // conjugações: experimenta juntar e separar pedidos e fica com o plano que faz menos quilómetros no total
+  const pares=T=>{const o=[];for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const t=tentaJuntar(T[i],T[j]);if(t){t.de=[T[i],T[j]];o.push({t,i,j});}}return o.sort((x,y)=>y.t.ganho-x.t.ganho);};
+  const junta=(T,m)=>T.filter((_,k)=>k!==m.i&&k!==m.j).concat([m.t]), t0=performance.now(), tempo=()=>performance.now()-t0<900;
+  let gul=trips; for(;;){ const m=pares(gul)[0]; if(!m)break; gul=junta(gul,m); }
+  let best=null;
+  [trips,gul].forEach(ini=>{ let cur={T:ini,c:distribui(ini).custo};
+    for(let mud=true;mud&&tempo();){ mud=false; const viz=pares(cur.T).slice(0,15).map(m=>junta(cur.T,m)).concat(cur.T.filter(t=>t.de).map(t=>cur.T.filter(x=>x!==t).concat(t.de)));
+      let g=null; for(const T of viz){ if(!tempo())break; const c=distribui(T).custo; if(c<(g||cur).c-1) g={T,c}; }
+      if(g){cur=g;mud=true;} }
+    if(!best||cur.c<best.c-1)best=cur; });
+  trips=best.T; const {S0}=distribui(trips); trips=trips.slice().sort(porPrazo); trips.forEach((t,i)=>{t.id=i;});
+  trips.forEach(t=>{const L=combinedLoad(t.items.map(i=>i.num));t.legal=classify(L,t.entregar||t.disp);t.pilot=pilotCar(L,t.pm||ST.pm[0]);});
+  PLAN={trips,sep,seq:S0};
+  renderPlan(); pedeEstradas();
 }
 function agendarViagem(id){ const t=PLAN&&PLAN.trips.find(x=>x.id===id); if(t&&t.assigned) pai('planAgendar',[...new Set(t.ids)],t.assigned,t._date||PED.hoje); }
 const pedsDe=t=>[...new Map(t.items.map(i=>[i.pid,i.ped])).entries()];
 const pedLinks=t=>pedsDe(t).map(([id,n])=>`<a class="link" data-ver="${escH(id)}">${escH(n)}</a>`).join(' + ');
 const rotaTxt=t=>t.stops.map(x=>escH(x||'—')).join(' → ');
+function fonteKm(){ const sem=ST.pm.filter(p=>aTrabalhar(p.id)&&!baseDe(p.id)).map(p=>p.id), P=PED.peds.filter(p=>!PED_FORA.has(p.id)&&pedOk(p)).flatMap(p=>[locResolve(p.orig),locResolve(p.dest)]).filter(Boolean).concat(Object.values(PED.base||{}).filter(b=>b.lat!=null)), est=P.every(a=>P.every(b=>ptK(a)===ptK(b)||ROAD.has(ptK(a)+'|'+ptK(b))));
+  return (est?'Distâncias <b>por estrada</b> (OpenStreetMap).':'Distâncias <b>estimadas</b> em linha reta × '+ST.roadFactor+(ROAD_ERRO?': o serviço de estradas não respondeu.':'; a calcular por estrada…'))+' Cada conjunto sai do seu ponto de partida, segue de uma descarga para a carga seguinte e regressa no fim do dia.'+(sem.length?` <span style="color:var(--dang)">Sem ponto de partida localizado: ${sem.map(escH).join(', ')}.</span>`:''); }
 function renderPlan(){
   if(!PLAN)return;
   const trips=PLAN.trips;
-  const sched={};ST.pm.forEach(p=>sched[p.id]=[]);
-  trips.forEach(t=>{if(t.assigned&&sched[t.assigned])sched[t.assigned].push(t);});
-  ST.pm.forEach(p=>sched[p.id].sort((a,b)=>{const ea=a.entregar||'9999',eb=b.entregar||'9999';if(ea!==eb)return ea<eb?-1:1;return (a.disp||'')<(b.disp||'')?-1:1;}));
+  const sched={};ST.pm.forEach(p=>{sched[p.id]=(PLAN.seq[p.id]||[]).slice();planDays(sched[p.id],p.id);});
   let loadedKm=0,deadKm=0,unknown=0;
-  ST.pm.forEach(p=>{const list=sched[p.id];list.forEach((t,ix)=>{ if(t.km!=null)loadedKm+=t.km; else unknown++;
-    t._dh=ix>0?dhTo(list[ix-1].dest,t.orig):null; if(t._dh!=null)deadKm+=t._dh; });});
-  const chains=[];const seen=new Set();
-  trips.forEach(a=>trips.forEach(b=>{if(a!==b&&a.dest&&b.orig){const dh=dhTo(a.dest,b.orig);
-    if(dh!=null&&dh<=ST.chainKm){const k=tripLabel(a)+'>'+tripLabel(b);if(!seen.has(k)){seen.add(k);chains.push([a,b,dh]);}}}}));
+  ST.pm.forEach(p=>sched[p.id].forEach(t=>{ if(t.km!=null){loadedKm+=t.km;deadKm+=(t._in||0)+(t._volta||0);} else unknown++; }));
   const km={loadedKm,deadKm,unknown};
   const conj=trips.filter(t=>pedsDe(t).length>1);
   const nReq=new Set(trips.flatMap(t=>t.ids)).size, poupa=trips.reduce((a,t)=>a+(t.poupa||0),0);
@@ -1720,7 +1765,7 @@ function renderPlan(){
     <div class="kpi"><div class="l">Viagens necessárias</div><div class="n">${trips.length}</div></div>
     <div class="kpi"><div class="l">Km poupados com conjugação</div><div class="n">${Math.round(poupa)}</div></div>
     <div class="kpi"><div class="l">Km carregados</div><div class="n" style="font-size:22px">${km.loadedKm||0}<span style="font-size:13px"> km</span></div></div>
-    <div class="kpi"><div class="l">Km vazios (retorno/posicion.)</div><div class="n" style="font-size:22px;color:${(km.deadKm||0)>0?'var(--warn)':'var(--acc)'}">${km.deadKm||0}<span style="font-size:13px"> km</span></div></div>
+    <div class="kpi"><div class="l">Km em vazio (até à carga e regresso)</div><div class="n" style="font-size:22px;color:${(km.deadKm||0)>0?'var(--warn)':'var(--acc)'}">${km.deadKm||0}<span style="font-size:13px"> km</span></div></div>
     <div class="kpi"><div class="l">Km totais estimados</div><div class="n" style="font-size:22px">${totalKm}<span style="font-size:13px"> km</span></div></div>
   </div>`;
   LAST_MISSING_LOCS = unresolvedLocs(trips.flatMap(t=>t.stops));
@@ -1733,7 +1778,8 @@ function renderPlan(){
       <div style="margin-top:6px">${t.items.map(m=>`<span class="chip">${escH(m.label)}</span>`).join('')}</div></div>`).join('')+'</div>'
     :'<p class="small muted" style="margin:0">Nenhum pedido se pode juntar: não cabem no mesmo conjunto, as datas não coincidem ou não se poupam quilómetros.</p>';
   html+=`</div>`;
-  html+=`<div class="card"><div class="flex between"><h2 style="margin:0">Plano por conjunto (ordenado por prazo)</h2><button class="ghost btn mini" onclick="planRoutes()">↺ Reotimizar</button></div>
+  html+=`<div class="card"><div class="flex between"><h2 style="margin:0">Plano por conjunto (por prazo e proximidade)</h2><button class="ghost btn mini" onclick="planRoutes()">↺ Reotimizar</button></div>
+    <p class="small muted">${fonteKm()}</p>
     <p class="small muted">Só entram conjuntos a trabalhar hoje. Os dias contam com o que já está planeado e saltam fins de semana, feriados, férias, baixas e oficina. Pode <b>mover cada viagem</b> para outro conjunto; se exceder o peso ou o comprimento (⚠), é pedida confirmação. <b>Agendar</b> abre a janela de agendamento já preenchida; nada fica no plano antes de confirmar.</p>
     <div class="plano">`;
   let fleetDays=0, fleetLate=0, fleetNoCoord=false, fleetDrive=0;
@@ -1745,7 +1791,7 @@ function renderPlan(){
     const dayTot={}; list.forEach(t=>{ if(t._driveH!=null){dayTot[t._day]=(dayTot[t._day]||0)+t._driveH; fleetDrive+=t._driveH;} });
     html+=`<div style="border:1px solid var(--line);border-radius:8px;padding:10px">
       <div class="flex between"><b>${p.id}</b><span class="tag">${list.length} viagem(ns)${daysNeeded>1?' · '+daysNeeded+' dias':''}</span></div>
-      <div class="muted small">${p.trator} + ${p.pm}${p.mot?' · '+p.mot:''}</div><div style="margin-top:4px">${dispHTML(p.id)}</div>`;
+      <div class="muted small">${p.trator} + ${p.pm}${p.mot?' · '+p.mot:''}</div>${(PED.base||{})[p.id]?`<div class="small">Sai de: <b>${escH(PED.base[p.id].nome)}</b></div>`:''}<div style="margin-top:4px">${dispHTML(p.id)}</div>`;
     let curDay=null;
     list.forEach((t,ix)=>{
       if(t._day!==curDay){
@@ -1756,22 +1802,22 @@ function renderPlan(){
         html+=`<div style="margin-top:10px;padding:6px 8px;background:var(--panel2);border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:6px">
           <b class="small">📅 Dia ${t._day} · ${fmtDate(t._date)}</b>${pill}</div>`;
       }
-      const dh=t._dh;
-      const chainMsg = ix>0 ? (dh===0?'↳ encadeado — sem volta vazia':(dh!=null?`↳ encadeado — ${dh} km de posicionamento`:'')) : '';
+      const chainMsg=t.km==null||t._in==null?'':t._seg?(t._in<1?'↳ segue do mesmo local, sem km em vazio':`↳ segue da descarga anterior: ${t._in} km em vazio`):t._de?`${t._ocup?'Vem de':'Sai de'} ${escH(t._de)}: ${t._in} km em vazio até à carga`:'';
       const pilot=pilotCar(combinedLoad(t.items.map(i=>i.num)),p);
       const overW=t.peso>p.cap, overL=t.comp>pmLen(p), over=overW||overL;
       if(t._late)fleetLate++; if(t._driveH==null)fleetNoCoord=true;
       const driveTag=t._driveH!=null
-        ? ` <span class="tag" title="ida + volta vazia ≈ ${t._round} km a ${velEff().toFixed(0)} km/h">🕒 ${t._driveH.toFixed(1)}h</span>`
+        ? ` <span class="tag" title="com os km em vazio: ≈ ${t._round} km a ${velEff().toFixed(0)} km/h">🕒 ${t._driveH.toFixed(1)}h</span>`
         : ' <span class="tag" title="falta coordenada de origem/destino">🕒 n/d</span>';
       const moveSel=`<select onchange="moveTrip('${t.id}',this.value)" style="width:auto;font-size:11px;padding:2px 5px">${ST.pm.map(pp=>{const ok=t.peso<=pp.cap&&t.comp<=pmLen(pp),liv=temDia(pp.id,t.disp,'');return `<option value="${pp.id}" ${pp.id===p.id?'selected':liv?'':'disabled'}>${pp.id}${liv?(ok?'':' ⚠'):' · indisponível'}</option>`;}).join('')}</select>`;
       html+=`<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)${over?';outline:1px solid var(--dang);outline-offset:2px;border-radius:6px':''}">
-        ${chainMsg?`<div class="small" style="color:${dh===0?'#4ade80':'#fbbf24'}">${chainMsg}</div>`:''}
+        ${chainMsg?`<div class="small" style="color:var(${t._seg?'--acc':'--mut'})">${chainMsg}</div>`:''}
         <div class="small">${pedLinks(t)}${t.partido?` <span class="pill p-warn">parte ${t.partido}</span>`:''}</div>
         <div><b>${ix+1}. ${rotaTxt(t)}</b>${t.km!=null?` <span class="tag">${t.km} km</span>`:''}${driveTag}</div>
         <div class="small">${escH(tripLabel(t))}</div>
         <div class="small muted">${(t.peso/1000).toFixed(1)}t · ${t.legal.level!=='normal'?levelPillHTML(t.legal.level):'<span class="pill p-ok">normal</span>'} ${pilot.n>0?' · 🚨 piloto '+pilot.n+'×':''}</div>
-        ${t._overDay?`<div class="small" style="color:#f87171">⚠ ida-volta ≈ ${t._driveH.toFixed(1)}h de condução + ${(ST.tManobra||2)}h de carga/descarga não cabe num dia de serviço (Reg. 561/2006: condução diária e amplitude de 13 h) — inclui ${t._rests} repouso(s) diário(s); prever pernoita ou 2.º condutor</div>`:''}
+        ${t._volta?`<div class="small muted">Regressa${baseDe(p.id)?' a '+escH(baseDe(p.id).nome):''}: ${t._volta} km em vazio</div>`:''}
+        ${t._overDay?`<div class="small" style="color:#f87171">⚠ a viagem ≈ ${t._driveH.toFixed(1)}h de condução + ${(ST.tManobra||2)}h de carga/descarga não cabe num dia de serviço (Reg. 561/2006: condução diária e amplitude de 13 h) — inclui ${t._rests} repouso(s) diário(s); prever pernoita ou 2.º condutor</div>`:''}
         ${over?`<div class="small" style="color:#f87171">⚠ acima do limite do ${p.id}: ${[overW?'peso > '+(p.cap/1000).toFixed(1)+'t':'',overL?'comp. > '+pmLen(p).toFixed(1)+'m':''].filter(Boolean).join(' · ')}</div>`:''}
         ${t.entregar?`<div class="small muted"${t._late?' style="color:#f87171"':''}>⏱ entregar até ${fmtPrazo(t.entregar)}${t._late?' — ⚠ prazo em risco (agendado p/ '+fmtDate(t._date)+')':''}</div>`:''}${t.disp?`<div class="small muted">disponível desde ${fmtPrazo(t.disp)}</div>`:''}
         <div class="flex" style="gap:5px;margin-top:5px;align-items:center"><span class="small muted">mover p/:</span>${moveSel}${PED.pode&&!t.partido?`<button class="btn mini" style="margin-left:auto" onclick="agendarViagem(${t.id})">${pedsDe(t).length>1?'Conjugar e agendar':'Agendar'}</button>`:''}</div>
@@ -1788,22 +1834,17 @@ function renderPlan(){
       <div class="kpi"><div class="l">Condução total estimada</div><div class="n" style="font-size:22px">${fleetDrive.toFixed(1)}<span style="font-size:13px"> h</span></div></div>
       <div class="kpi"><div class="l">Viagens com prazo em risco</div><div class="n" style="font-size:22px;color:${fleetLate?'var(--dang)':'var(--acc)'}">${fleetLate}</div></div>
     </div>
-    <p class="small muted" style="margin-top:8px">Limite diário de condução <b>${ST.condMaxDia||9}h</b> (extensível a 10h 2×/semana) · pausa de <b>${Math.round((ST.pausaDur||0.75)*60)} min</b> após <b>${ST.pausaApos||4.5}h</b> · velocidade média <b>${velEff().toFixed(0)} km/h</b> (${ST.velReducao||40}% abaixo do limite de ${ST.velLimite||80} km/h) · carga+descarga <b>${ST.tManobra||2}h</b>/viagem. Cada viagem conta <b>ida carregada + volta vazia à base</b>. Os dias são calculados pelo mesmo motor do <b>Tempo de Viagens</b>: pausa a cada 4h30, amplitude de 13 h (repouso de 11 h) e carga/descarga como outro trabalho (DL 237/2007). Encadeamentos (abaixo) reduzem estes tempos. Ajuste em <b>Parâmetros › Tempos de condução</b>.</p>
+    <p class="small muted" style="margin-top:8px">Limite diário de condução <b>${ST.condMaxDia||9}h</b> (extensível a 10h 2×/semana) · pausa de <b>${Math.round((ST.pausaDur||0.75)*60)} min</b> após <b>${ST.pausaApos||4.5}h</b> · velocidade média <b>${velEff().toFixed(0)} km/h</b> (${ST.velReducao||40}% abaixo do limite de ${ST.velLimite||80} km/h) · carga+descarga <b>${ST.tManobra||2}h</b>/viagem. Contam os <b>km carregados e os km em vazio</b>: da sede à carga, entre viagens e o regresso no fim do dia. Os dias são calculados pelo mesmo motor do <b>Tempo de Viagens</b>: pausa a cada 4h30, amplitude de 13 h (repouso de 11 h) e carga/descarga como outro trabalho (DL 237/2007). Ajuste em <b>Parâmetros › Tempos de condução</b>.</p>
     ${fleetNoCoord?`<div class="warnbox">Há viagens sem distância (falta coordenada de origem/destino) — os tempos de condução não foram validados.${LAST_MISSING_LOCS.length?` Em falta: ${LAST_MISSING_LOCS.map(x=>'<b>'+escH(x||'—')+'</b>').join(', ')}.`:''} Preencha em <b>Parâmetros › Locais</b>${LAST_MISSING_LOCS.length?` <button class="ghost btn mini" onclick="addLocsAndGo()">➕ Adicionar e preencher</button>`:''}, ou indique as coordenadas no pedido.</div>`:''}
     ${fleetLate?'<div class="warnbox">Há viagens cujo dia de execução ultrapassa o prazo de entrega quando se respeita o limite diário de condução. Reforce com outro conjunto/motorista, antecipe a recolha, ou recorra a terceiros.</div>':''}
   </div>`;
-  if(chains.length){
-    html+=`<div class="card"><h2>Encadeamentos sugeridos (evitar viagem vazia)</h2>`;
-    chains.forEach(([a,b,dh])=>{html+=`<div class="note">Após entregar <b>${escH(tripLabel(a))}</b> em <b>${escH(a.dest)}</b>, o conjunto pode recolher <b>${escH(tripLabel(b))}</b> (sai de ${escH(b.orig)}${dh>0?`, a ≈${dh} km`:', mesmo local'}) em vez de voltar vazio.</div>`;});
-    html+='</div>';
-  }
   if(excede.length){
     html+=`<div class="card"><h2>⚠ Sem conjunto compatível</h2>`;
     excede.forEach(t=>html+=`<div class="warnbox">${pedLinks(t)} · ${escH(tripLabel(t))} (${(t.peso/1000).toFixed(1)} t · ${t.comp.toFixed(1)} m) excede capacidade/estrado de todos os conjuntos — transporte por terceiros ou solução dedicada.</div>`);
     html+='</div>';
   }
   const viagens=[]; const hoje=new Date().toISOString().slice(0,10);
-  ST.pm.forEach(p=>(sched[p.id]||[]).forEach(t=>viagens.push({pm:p.id,eqNums:t.items.map(i=>i.num),orig:t.orig,dest:t.dest,data:(t.entregar||'').slice(0,10)||hoje,mot:p.mot})));
+  ST.pm.forEach(p=>(sched[p.id]||[]).forEach(t=>viagens.push({pm:p.id,eqNums:t.items.map(i=>i.num),orig:limpaLoc(t.orig),dest:limpaLoc(t.dest),data:(t.entregar||'').slice(0,10)||hoje,mot:p.mot})));
   LAST_RESULT={viagens};
   html+=`<div class="card">${saveBtnHTML()}<div class="small muted" style="margin-top:8px">Guarda as ${viagens.length} viagem(ns) do plano no Registo de Fretes — alimenta os dashboards, as localizações e a confiança das próximas recomendações.</div></div>`;
   document.getElementById('planResults').innerHTML=html;
@@ -2024,14 +2065,12 @@ function renderLocais(){
     <td><input type="number" step="0.0001" style="width:100px;padding:4px${miss?';border-color:var(--dang)':''}" value="${l.lon!=null?l.lon:''}" placeholder="—" onchange="ST.locais[${i}].lon=this.value===''?null:+this.value;save();renderLocais()"></td>
     <td><span class="x link" style="color:var(--dang);cursor:pointer" onclick="ST.locais.splice(${i},1);save();renderLocais()">✕</span></td></tr>`;}).join('');
   document.getElementById('roadFactor').value=ST.roadFactor;
-  document.getElementById('chainKm').value=ST.chainKm;
 }
 document.getElementById('btnAddPM').onclick=addPM;
 document.getElementById('btnAddLoc').onclick=()=>{ST.locais.push({nome:'',lat:null,lon:null});save();renderLocais();};
 document.getElementById('btnLocSearch').onclick=doLocSearch;
 document.getElementById('locGeoSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();doLocSearch();}});
 document.getElementById('roadFactor').onchange=e=>{ST.roadFactor=+e.target.value;save();};
-document.getElementById('chainKm').onchange=e=>{ST.chainKm=+e.target.value;save();};
 ['velLimite','velReducao','condMaxDia','pausaApos','pausaDur','tManobra'].forEach(k=>{const el=document.getElementById(k);if(el)el.onchange=e=>{ST[k]=+e.target.value;save();const ve=document.getElementById('velEffOut');if(ve)ve.value=velEff().toFixed(0)+' km/h';if(typeof PLAN!=='undefined'&&PLAN)renderPlan();};});
 document.getElementById('deckH').onchange=e=>{ST.deckH=+e.target.value;save();renderLoad();};
 document.getElementById('baseL').onchange=e=>{ST.baseL=+e.target.value;save();renderLoad();};
