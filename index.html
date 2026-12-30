@@ -651,7 +651,7 @@ function addDays(k,n){const[y,m,d]=k.split("-").map(Number);const t=new Date(Dat
 function dow(k){const[y,m,d]=k.split("-").map(Number);return (new Date(Date.UTC(y,m-1,d)).getUTCDay()+6)%7;} // 0=seg
 const DT_KEYS=[["pretendidaEm","00:00","pretendidaSemHora"],["periodoInicio","00:00","inicioSemHora"],["periodoFim","23:59","fimSemHora"],["dispEm","00:00","dispSemHora"]];
 function dtSync(F){DT_KEYS.forEach(([k,def])=>{if(F[k+"_d"]===undefined){const v=F[k]||"";F[k+"_d"]=v?v.slice(0,10):"";F[k+"_h"]=v&&!F[k+"_semHora"]?v.slice(11,16):"";}const d=F[k+"_d"],h=F[k+"_h"];F[k]=d?`${d}T${h||def}`:"";F[k+"_semHora"]=!!d&&!h;});}
-function dtFlds(k,label,req,hint){return `<div class="dtpair">${fld(`form.${k}_d`,label,{type:"date",req})}${fld(`form.${k}_h`,"Hora (opcional)",{type:"time",hint})}</div>`;}
+function dtFlds(k,label,req,hint,min){return `<div class="dtpair">${fld(`form.${k}_d`,label,{type:"date",req,min:min||null})}${fld(`form.${k}_h`,"Hora (opcional)",{type:"time",hint})}</div>`;}
 function fmtPed(iso,semHora){return semHora&&iso?fmtD(dayKey(iso)):fmtDT(iso);}
 function fmtDT(iso){if(!iso)return"—";const p=partsLis(new Date(iso));return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;}
 function fmtD(k){if(!k)return"—";const[y,m,d]=k.split("-");return `${d}/${m}/${y}`;}
@@ -2005,10 +2005,10 @@ function maqPend(F){const on=suspDP(F);if(on&&!F._mp){if(F.maqDisp){F.dispEm=F.m
 const maqCargaTxt=p=>{const d=p.suspDatas||{};return p.estado==="Suspenso"&&p.destinoPendente&&d.maqDisp?fmtPed(d.maqDisp,!!d.dispSemHora):"";};
 function nvDatas(F){const t=F.tipo;let a="",b="";if(suspDP(F))return nvSec(6,"Datas e horas",`<div class="nv-dtc">${dtFlds("dispEm","Data de carga (opcional)",false)}</div><div class="nv-dtc">${nvNA("A data de descarga indica-se quando o destino estiver definido.")}</div>`,"nv-dat");
   if(suspF(F))return nvSec(6,"Datas e horas",nvNA("Sem datas: o pedido fica suspenso. As datas indicam-se ao retomar."),"nv-off");
-  if(t==="viatura"){a=dtFlds("periodoInicio","Em obra a partir de",true,"Hora a que a viatura tem de estar na obra. A hora de saída é calculada ao atribuir a viatura.");b=dtFlds("periodoFim","Data de fim",true,F.periodoInicio&&F.periodoFim?`Duração: ${fmtDur(Date.parse(fromInput(F.periodoFim))-Date.parse(fromInput(F.periodoInicio)))}`:"");}
+  if(t==="viatura"){a=dtFlds("periodoInicio","Em obra a partir de",true,"Hora a que a viatura tem de estar na obra. A hora de saída é calculada ao atribuir a viatura.");b=dtFlds("periodoFim","Data de fim",true,F.periodoInicio&&F.periodoFim?`Duração: ${fmtDur(Date.parse(fromInput(F.periodoFim))-Date.parse(fromInput(F.periodoInicio)))}`:"",F.periodoInicio_d);}
   else if(t==="massas"){a=dtFlds("pretendidaEm","Em obra às",true);b=fld("form.mDur","Duração na obra",{type:"select",cls:"fld-dest nv-obra",opts:MASSAS_DUR,hint:F.mDur&&F.mDur!=="carga"?"A viatura fica reservada à obra desde a hora em obra até ao fim do período. Sem hora, conta a partir das "+massasPerDef(F.mDur)[2]+".":"A hora é a hora a que o carro tem de estar em obra. Ao atribuir a viatura, a app calcula a hora de saída."});}
   else if(t==="cisterna"){a=fld("form.cHoraCarga","Hora de carga",{ph:"Ex.: 07:00"});b=dtFlds("pretendidaEm","Data de descarga",true)+fld("form.cJanela","Hora ou janela de descarga",{cls:"nv-obra",ph:"Ex.: 08:00-16:30 ou Manhã"});}
-  else{a=t==="maquina"?fld("form.maqDisp","Disponível a partir de",{type:"datetime-local",cls:"nv-obra",hint:"Usada para calcular a hora prevista de entrega."}):dtFlds("dispEm","Disponível a partir de",false);b=dtFlds("pretendidaEm","Entregar até",true);}
+  else{a=t==="maquina"?fld("form.maqDisp","Disponível a partir de",{type:"datetime-local",cls:"nv-obra",hint:"Usada para calcular a hora prevista de entrega."}):dtFlds("dispEm","Disponível a partir de",false);b=dtFlds("pretendidaEm","Entregar até",true,"",t==="maquina"?String(F.maqDisp||"").slice(0,10):F.dispEm_d);}
   return nvSec(6,"Datas e horas",`<div class="nv-dtc">${a}</div><div class="nv-dtc">${b}</div>`,"nv-dat");}
 /* distância e mapa: faixa entre os locais e as datas */
 function nvRota(F){const mq=F.tipo==="maquina",por=mq&&F.maqModo==="por"&&!F.id;if(por)return "";const k=mq?kmEntre(formAn(F).orig,formAn(F).dest):null;
@@ -2159,7 +2159,7 @@ function vLinhaHtml(L,i){const p=`form.vExtra.${i}`;const eq=M.eq[L.equipamentoI
    ${vars.length?fld(p+".variante",varObrig(L.equipamentoId)?"Variante":"Variante (opcional)",{type:"select",req:varObrig(L.equipamentoId),opts:varOpts(L.equipamentoId)}):""}
    ${fld(p+".qtd","Nº de viaturas",{type:"number",min:1})}
    <div class="dtpair">${fld(p+".ini_d","Data de início",{type:"date",req:true})}${fld(p+".ini_h","Hora (opcional)",{type:"time"})}</div>
-   <div class="dtpair">${fld(p+".fim_d","Data de fim",{type:"date",req:true})}${fld(p+".fim_h","Hora (opcional)",{type:"time"})}</div></div></div>`;}
+   <div class="dtpair">${fld(p+".fim_d","Data de fim",{type:"date",req:true,min:L.ini_d||null})}${fld(p+".fim_h","Hora (opcional)",{type:"time"})}</div></div></div>`;}
 function mLinhasHtml(F){return `<div class="full xlines">${F.mExtra.map((L,i)=>mLinhaHtml(L,i)).join("")}<button type="button" class="btn" data-act="mAdd">+ Adicionar material</button></div>`;}
 function mLinhaHtml(L,i){const p=`form.mExtra.${i}`;
   return `<div class="xline"><div class="xh"><b>Material ${i+2}</b><button type="button" class="btn sm ghost" data-act="mRem" data-a="${i}" aria-label="Remover linha">× Remover</button></div><div class="xg">
@@ -2235,6 +2235,7 @@ async function guardarPed(submeter,opt={}){const F=S.form;F.err="";const t=F.tip
   const forn=F.fornecedorId&&F.fornecedorId!=="__outro"?M.forn[F.fornecedorId]:null;const fornNome=forn?forn.nome:String(F.fornecedorNome||"").trim();
   dtSync(F);massasTempos(F);const pi=fromInput(F.periodoInicio),pf=fromInput(F.periodoFim);
   if(!susp&&t==="viatura"&&pi&&pf&&pf<=pi){F.err="O fim do período tem de ser depois do início.";return render();}
+  if(!susp&&t==="viatura"&&(!F.id||vMulti(F))){const i=F.vExtra.findIndex(L=>L.ini_d&&L.fim_d&&`${L.fim_d}T${L.fim_h||"23:59"}`<=`${L.ini_d}T${L.ini_h||"00:00"}`);if(i>=0){F.err=`Viatura ${i+2}: o fim do período tem de ser depois do início.`;return render();}}
   if(!susp&&janT({tipo:t})&&F.pretendidaEm){const a=t==="maquina"?F.maqDisp:F.dispEm,b=F.pretendidaEm_semHora?F.pretendidaEm.slice(0,10)+"T23:59":F.pretendidaEm;if(a&&a>b){F.err="A data “Disponível a partir de” não pode ser depois de “Entregar até”.";return render();}}
   if(submeter){const miss=[];const need=(c,l)=>{if(!c)miss.push(l);};
     if(t==="viatura"){need(F.categoriaId,"tipo de viatura");need(F.equipamentoId,"viatura");if(varObrig(F.equipamentoId))need(F.variante,"variante");if(!susp){need(pi,"início do período");need(pf,"fim do período");}need(String(F.instrucoes||"").trim(),"instruções (descrição do serviço)");}
@@ -5212,11 +5213,17 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(
   if(t.tagName!=="A")e.preventDefault();fn(t.dataset.a,t,e);if(t.dataset.act!=="menu"&&S.menu&&t.closest(".nav")){S.menu=false;render();}});
 document.addEventListener("keydown",e=>{const t=e.target;if(!(e.key==="h"||e.key==="H")||e.ctrlKey||e.metaKey||e.altKey||!t||!["date","datetime-local"].includes(t.type))return;e.preventDefault();
   const v=t.type==="date"?todayKey():todayKey()+"T"+(String(t.value||"").slice(11,16)||fmtT(nowISO()));t.value=v;if(t.dataset&&t.dataset.aed){t.dispatchEvent(new Event("input",{bubbles:true}));return;}if(t.dataset&&t.dataset.b)setPath(t.dataset.b,v);fimSegue(t);t._pend=true;});
-/* "Atribuir viatura": a data de fim acompanha a de início enquanto não for alterada à mão (também nas viaturas adicionais) */
-const FIM_RX=/^form\.(?:periodoInicio|vExtra\.\d+\.ini)_d$/,fimDe=b=>b.replace(/periodoInicio_d$/,"periodoFim_d").replace(/\.ini_d$/,".fim_d");
-function fimSegue(t){const b=t&&t.dataset&&t.dataset.b;if(!b||!S.form||!FIM_RX.test(b))return;const k=fimDe(b),A0=S.form._fimAuto=S.form._fimAuto||{},v=get(k)||"";
-  if(v&&v!==A0[k])return;A0[k]=t.value||"";setPath(k,A0[k]);const el=document.getElementById(fid(k));if(el)el.value=A0[k];}
-document.addEventListener("focusin",e=>{const b=e.target.dataset&&e.target.dataset.b;if(!b||!S.form||!FIM_RX.test(b))return;const k=fimDe(b),v=get(k);if(v&&v===get(b))(S.form._fimAuto=S.form._fimAuto||{})[k]=v;});
+/* em todos os pedidos a data de fim ("Data de fim" / "Entregar até") acompanha a de início enquanto não for alterada à mão, e nunca fica antes dela */
+const FIM_RX=/^form\.(?:(?:periodoInicio|dispEm|vExtra\.\d+\.ini)_d|maqDisp)$/,fimDe=b=>b.replace(/periodoInicio_d$/,"periodoFim_d").replace(/\.ini_d$/,".fim_d").replace(/dispEm_d$|maqDisp$/,"pretendidaEm_d");
+const iniDe=b=>b==="form.periodoFim_d"?"form.periodoInicio_d":/^form\.vExtra\.\d+\.fim_d$/.test(b)?b.replace(/fim_d$/,"ini_d"):b==="form.pretendidaEm_d"?(S.form.tipo==="maquina"?"form.maqDisp":"form.dispEm_d"):"";
+const fimDia=b=>String(get(b)||"").slice(0,10);
+function fimPoe(k,v){(S.form._fimAuto=S.form._fimAuto||{})[k]=v;setPath(k,v);const el=document.getElementById(fid(k));if(el)el.value=v;}
+function fimSegue(t){const b=t&&t.dataset&&t.dataset.b;if(!b||!S.form||!FIM_RX.test(b))return;const k=fimDe(b),el=document.getElementById(fid(k)),d=String(t.value||"").slice(0,10);if(!el)return;el.min=d;if(!d)return;
+  const v=get(k)||"";if(v&&v!==(S.form._fimAuto||{})[k])return;fimPoe(k,d);}
+document.addEventListener("focusin",e=>{const b=e.target.dataset&&e.target.dataset.b;if(!b||!S.form||!FIM_RX.test(b))return;const k=fimDe(b),v=get(k);if(v&&v===fimDia(b))(S.form._fimAuto=S.form._fimAuto||{})[k]=v;});
+/* só ao sair do campo: a escrever o ano, a data passa por valores intermédios */
+document.addEventListener("focusout",e=>{const b=e.target.dataset&&e.target.dataset.b;if(!b||!S.form)return;const ini=FIM_RX.test(b)?b:iniDe(b);if(!ini||!document.getElementById(fid(ini)))return;const k=fimDe(ini),d=fimDia(ini),v=get(k)||"";if(!document.getElementById(fid(k))||!d||!v||v>=d)return;
+  fimPoe(k,d);toast(`A data de fim não pode ser anterior à de início: ficou ${fmtD(d)}.`,"bad");});
 ["input","change"].forEach(n=>document.addEventListener(n,e=>fimSegue(e.target)));
 document.addEventListener("input",e=>{const t=e.target;if(!t.dataset||!t.dataset.b||t.type==="checkbox"||t.tagName==="SELECT")return;setPath(t.dataset.b,t.value);
   if(t.dataset.b==="uq")userSearch();if(t.hasAttribute("data-r"))render();});
